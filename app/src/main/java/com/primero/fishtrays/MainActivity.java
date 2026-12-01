@@ -2,93 +2,68 @@ package com.primero.fishtrays;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.webkit.CookieManager;
-import android.webkit.ValueCallback;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 
+import androidx.browser.customtabs.CustomTabColorSchemeParams;
+import androidx.browser.customtabs.CustomTabsIntent;
+
+/**
+ * Opens the live orders app in a Chrome Custom Tab. Custom Tabs run inside the
+ * phone's real Chrome, so Claude / Google sign-in works and the login is shared
+ * with Chrome. When the user closes the tab, this activity closes too.
+ */
 public class MainActivity extends Activity {
     private static final String APP_URL = "https://claude.ai/artifact/AWZjhsmG6nJ1ADwqQvhK3h";
-    private static final int FILE_REQ = 1;
-    private WebView web;
-    private ValueCallback<Uri[]> fileCb;
+    private boolean launched = false;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        web = new WebView(this);
-        setContentView(web);
-
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setDatabaseEnabled(true);
-        s.setSupportMultipleWindows(false);
-        s.setJavaScriptCanOpenWindowsAutomatically(true);
-        // Drop the WebView marker so sign-in pages treat this like regular Chrome
-        s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
-
-        CookieManager cm = CookieManager.getInstance();
-        cm.setAcceptCookie(true);
-        cm.setAcceptThirdPartyCookies(web, true);
-
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                String scheme = r.getUrl().getScheme();
-                if ("http".equals(scheme) || "https".equals(scheme)) return false;
-                try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {}
-                return true;
-            }
-
-            @Override
-            public void onPageFinished(WebView v, String url) {
-                CookieManager.getInstance().flush();
-            }
-        });
-
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
-                if (fileCb != null) fileCb.onReceiveValue(null);
-                fileCb = cb;
-                try {
-                    startActivityForResult(p.createIntent(), FILE_REQ);
-                } catch (Exception e) {
-                    fileCb = null;
-                    return false;
-                }
-                return true;
-            }
-        });
-
-        if (state != null) web.restoreState(state);
-        else web.loadUrl(APP_URL);
+        if (state != null) launched = state.getBoolean("launched", false);
     }
 
     @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        if (req == FILE_REQ && fileCb != null) {
-            fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
-            fileCb = null;
+    protected void onResume() {
+        super.onResume();
+        if (launched) {
+            // Returned from the tab (user closed it): leave the app
+            finish();
+            return;
         }
-        super.onActivityResult(req, res, data);
+        launched = true;
+        openApp();
+    }
+
+    private void openApp() {
+        int brand = Color.parseColor("#B94045");
+        CustomTabsIntent tab = new CustomTabsIntent.Builder()
+                .setDefaultColorSchemeParams(new CustomTabColorSchemeParams.Builder()
+                        .setToolbarColor(brand)
+                        .setNavigationBarColor(Color.WHITE)
+                        .build())
+                .setShowTitle(true)
+                .setUrlBarHidingEnabled(true)
+                .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                .build();
+        Uri uri = Uri.parse(APP_URL);
+        try {
+            tab.intent.setPackage("com.android.chrome");
+            tab.launchUrl(this, uri);
+        } catch (Exception noChrome) {
+            try {
+                tab.intent.setPackage(null);
+                tab.launchUrl(this, uri);
+            } catch (Exception e) {
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            }
+        }
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        web.saveState(out);
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        out.putBoolean("launched", launched);
     }
 }
