@@ -186,6 +186,7 @@ a.l{color:var(--gold);font-weight:700}
 .upd.on{display:flex}.upd span{flex:1;font-weight:500}
 .upd a{background:var(--red);color:#fff;text-decoration:none;padding:8px 16px;font-weight:700}
 .upd button{background:none;border:0;color:#fff;font-size:18px;padding:4px 8px;cursor:pointer}
+.ok{color:#2f7a3d}
 </style>
 </head>
 <body>
@@ -718,20 +719,21 @@ function billRows(ym){
     let t=v.reduce((a,x)=>a+(x||0),0);if(+c.flatMonth>0)t=v.some(x=>x!=null)?+c.flatMonth+Ks.reduce((a,K)=>a+(K.adjRev[c.id]||0),0):0;
     return {c,v,t,fm:+c.flatMonth>0,adj:Ks.map(K=>K.adjRev[c.id]||0)}}).filter(r=>r.t>0||r.c.active!==false)};
 }
-function billText(c,ym,fr,v,t){const db=+c.debt||0;return `${c.name} · חשבון ${moName(ym)}\n`+(+c.flatMonth>0?`מחיר חודשי קבוע: ${nis(c.flatMonth)}`:fr.map((d,i)=>`שישי ${fdS(d)}: ${v[i]==null?'לא הוזמן':nis(v[i])}`).join('\n'))+`\nסה"כ החודש: ${nis(t)}`+(db>0?`\nחוב מתקופה קודמת: ${nis(db)}\nסה"כ לתשלום: ${nis(t+db)}`:'')+`\nprimêro · תודה!`}
+function billText(c,ym,fr,v,t){const db=+c.debt||0;return `${c.name} · חשבון ${moName(ym)}\n`+(+c.flatMonth>0?`מחיר חודשי קבוע: ${nis(c.flatMonth)}`:fr.map((d,i)=>`שישי ${fdS(d)}: ${v[i]==null?'לא הוזמן':nis(v[i])}`).join('\n'))+`\nסה"כ החודש: ${nis(t)}`+(db>0?`\nחוב מתקופה קודמת: ${nis(db)}\nסה"כ לתשלום: ${nis(t+db)}`:db<0?`\nיתרת זכות מתקופה קודמת: ${nis(-db)}\n`+(t+db>0?`סה"כ לתשלום: ${nis(t+db)}`:`נשארה לזכותכם יתרה של ${nis(-(t+db))}`):'')+`\nprimêro · תודה!`}
 function vWBilling(){
   const {fr,today,rows}=billRows(wkMonth),paid=S.wk.paid||{};
   const tot=rows.reduce((a,r)=>a+r.t,0),open=rows.filter(r=>!paid[wkMonth+'|'+r.c.id]).reduce((a,r)=>a+r.t,0);
   return `<div class="wknav"><button data-act="mo-prev" aria-label="חודש קודם">→</button><h2>כספים <em>${esc(moName(wkMonth))}</em></h2><button data-act="mo-next" aria-label="חודש הבא">←</button></div>
   ${netCard(wkMonth)}${finCard(wkMonth)}<div class="sub" style="margin-top:20px">חיוב לקוחות לפי שבועות</div><p class="mute">לפי ההזמנות הקבועות והשינויים בכל שבוע. שבועות שעוד לא הגיעו מסומנים כצפי.</p>
   <div class="card"><div class="scroll"><table><thead><tr><th>לקוח</th>${fr.map(d=>`<th class="n">${fdS(d)}${d>today?'<br><span class="mute">צפי</span>':''}</th>`).join('')}<th class="n">סה"כ</th><th>תשלום</th></tr></thead><tbody>
-  ${rows.map(r=>{const k=wkMonth+'|'+r.c.id,ph=r.c.phone||r.c.cphone;return `<tr><td>${esc(r.c.name)}${r.fm?' <span class="mute">(חודשי)</span>':''}${+r.c.debt>0?`<br><span class="red" style="font-size:13px">חוב עבר ${nis(r.c.debt)}</span>`:''}</td>${r.v.map((x,i)=>`<td class="n">${x==null?'—':r.fm?(r.adj[i]?'+'+nis(r.adj[i]):'✓'):nis(x)}</td>`).join('')}<td class="n"><b>${nis(r.t)}</b></td>
+  ${rows.map(r=>{const k=wkMonth+'|'+r.c.id,ph=r.c.phone||r.c.cphone;return `<tr><td>${esc(r.c.name)}${r.fm?' <span class="mute">(חודשי)</span>':''}${+r.c.debt?`<br><span class="${+r.c.debt>0?'red':'ok'}" style="font-size:13px">${pastTxt(+r.c.debt)}</span>`:''}</td>${r.v.map((x,i)=>`<td class="n">${x==null?'—':r.fm?(r.adj[i]?'+'+nis(r.adj[i]):'✓'):nis(x)}</td>`).join('')}<td class="n"><b>${nis(r.t)}</b></td>
   <td class="nw"><button class="${paid[k]?'':'dark'}" style="min-height:36px" data-act="bill-paid" data-id="${esc(r.c.id)}">${paid[k]?'שולם ✓':'סמן שולם'}</button> ${ph?`<a class="l" href="https://wa.me/${tel(ph)}?text=${encodeURIComponent(billText(r.c,wkMonth,fr,r.v,r.t))}" target="_blank" rel="noopener">שלח חשבון</a>`:''}</td></tr>`}).join('')}
   <tr class="tot"><td>סה"כ</td>${fr.map((d,i)=>`<td class="n">${nis(rows.reduce((a,r)=>a+(r.v[i]||0),0))}</td>`).join('')}<td class="n">${nis(tot)}</td><td class="red nw">פתוח ${nis(open)}</td></tr></tbody></table></div></div>
-  ${(()=>{const d=S.wk.customers.reduce((a,c)=>a+(+c.debt||0),0);return d>0?`<p class="red"><b>חובות עבר פתוחים: ${nis(d)}</b> <span class="mute">(מעבר לחשבון החודשי. מעדכנים בתיק הלקוח)</span></p>`:''})()}
+  ${(()=>{const d=S.wk.customers.reduce((a,c)=>a+Math.max(0,+c.debt||0),0),cr=S.wk.customers.reduce((a,c)=>a+Math.max(0,-(+c.debt||0)),0);return (d>0?`<p class="red"><b>חובות עבר פתוחים: ${nis(d)}</b> <span class="mute">(מעבר לחשבון החודשי. מעדכנים בתיק הלקוח)</span></p>`:'')+(cr>0?`<p class="ok"><b>יתרות זכות של לקוחות: ${nis(cr)}</b> <span class="mute">(שולם מראש, יורד מהחשבון)</span></p>`:'')})()}
   <p class="mute">"שלח חשבון" פותח וואטסאפ עם פירוט לפי שבועות. צריך מספר טלפון בתיק הלקוח.</p>`;
 }
-function debtNote(c){return c.debtUntil?`כל מה שלפני שישי ${fdS(c.debtUntil)}. משבוע זה והלאה החשבון מחושב מההזמנות.`:'סכום שהלקוח חייב מלפני השבוע הנוכחי'}
+function debtNote(c){return c.debtUntil?`כל מה שלפני שישי ${fdS(c.debtUntil)}. משבוע זה והלאה החשבון מחושב מההזמנות.`:'הסכום מלפני השבוע הנוכחי'}
+const pastTxt=v=>v<0?`יתרת זכות ${nis(-v)}`:`חוב עבר ${nis(v)}`;
 function custBalance(c,wc){
   if(!c.debtUntil)return null;
   const today=ymd(new Date()),paid=S.wk.paid||{};let weeks=0;
@@ -750,8 +752,8 @@ function vWCustomers(){
   S.wk.customers.map(c=>{const sp=Object.keys(c.prices||{}).filter(k=>c.prices[k]!==''&&c.prices[k]!=null).length;
     return `<div class="card ${c.active===false?'ticket cancel':''}"><div class="row"><h3>${esc(c.name)}</h3><span class="sp"></span>${c.active===false?'<span class="badge">לא פעיל</span>':''}<button data-act="cust-price" data-id="${esc(c.id)}">מחירים</button><button data-act="cust-edit" data-id="${esc(c.id)}">עריכה</button></div>
     <div class="mute">${esc([c.phone,c.address,c.contact].filter(Boolean).join(' · ')||'חסרים טלפון וכתובת')}</div>
-    ${ilist(c.lines.map(l=>l.t==='p'?{q:l.q,name:(prod(l.p)||{}).name||'?'}:{q:l.q,name:(l.label||'גמיש')+' (גמיש)'}))}${+c.flatMonth>0?`<div class="calc">מחיר חודשי קבוע ₪${esc(c.flatMonth)}</div>`:+c.flat>0?`<div class="calc">מחיר שבועי קבוע ₪${esc(c.flat)}${sp?' (מחירים מיוחדים חלים רק על תוספות)':''}</div>`:''}${sp?`<div class="calc">מחירים מיוחדים: ${esc(Object.keys(c.prices).filter(k=>prod(k)&&c.prices[k]!==''&&c.prices[k]!=null).map(k=>`${prod(k).name} ₪${c.prices[k]}`).join(' · '))}</div>`:''}${(()=>{const B=custBalance(c,wc);if(!B)return '';
-      return `<div class="calc"><b class="${B.total>0?'red':''}">יתרה לתשלום ${nis(B.total)}</b> · חוב עבר ${nis(B.debt)} + שבועות מ-${esc(fdS(c.debtUntil))} שלא שולמו ${nis(B.weeks)}</div>${B.debt>0?`<div class="row"><span class="sp"></span><button style="min-height:36px" data-act="cust-debtpaid" data-id="${esc(c.id)}">החוב הקודם שולם</button></div>`:''}`})()}${c.active!==false?custWeeks(c,wc):''}</div>`}).join('')+`</div>`;
+    ${ilist(c.lines.map(l=>l.t==='p'?{q:l.q,name:(prod(l.p)||{}).name||'?'}:{q:l.q,name:(l.label||'גמיש')+' (גמיש)'}))}${+c.flatMonth>0?`<div class="calc">מחיר חודשי קבוע ₪${esc(c.flatMonth)}</div>`:+c.flat>0?`<div class="calc">מחיר שבועי קבוע ₪${esc(c.flat)}${sp?' (מחירים מיוחדים חלים רק על תוספות)':''}</div>`:''}${sp?`<div class="calc">מחירים מיוחדים: ${esc(Object.keys(c.prices).filter(k=>prod(k)&&c.prices[k]!==''&&c.prices[k]!=null).map(k=>`${prod(k).name} ₪${c.prices[k]}`).join(' · '))}</div>`:''}${(()=>{const B=custBalance(c,wc);if(!B)return '';B.debt=+c.debt||0;
+      return `<div class="calc">${B.total<0?`<b class="ok">יתרת זכות ללקוח ${nis(-B.total)}</b>`:`<b class="${B.total>0?'red':''}">יתרה לתשלום ${nis(B.total)}</b>`} · ${pastTxt(B.debt)} ${B.debt<0?'−':'+'} שבועות מ-${esc(fdS(c.debtUntil))} שלא שולמו ${nis(B.weeks)}</div>${B.debt?`<div class="row"><span class="sp"></span><button style="min-height:36px" data-act="cust-debtpaid" data-id="${esc(c.id)}">${B.debt>0?'החוב הקודם שולם':'יתרת הזכות נוצלה'}</button></div>`:''}`})()}${c.active!==false?custWeeks(c,wc):''}</div>`}).join('')+`</div>`;
 }
 const prodCard=([p,i])=>`<div class="card"><div class="fg">
     <label class="f">שם<input data-k="wk.products.${i}.name" value="${esc(p.name)}"></label>
@@ -794,7 +796,7 @@ function drawCust(){
   const allowBox=(l,li)=>S.wk.cats.map(cat=>{const ps=S.wk.products.filter(p=>p.cat===cat);if(!ps.length)return '';
     return `<div class="mute" style="margin-top:6px">${esc(cat)} <button style="min-height:30px;padding:2px 8px" data-act="cl-cat" data-i="${li}" data-cat="${esc(cat)}">הכל</button></div><div class="allow">${ps.map(p=>`<label><input type="checkbox" data-cla="${li}" value="${esc(p.id)}" ${l.allow.includes(p.id)?'checked':''}>${esc(p.name)}</label>`).join('')}</div>`}).join('');
   $('#sheet').innerHTML=`<div class="row"><h2 style="margin:0">${C.isNew?'לקוח <em>חדש</em>':'תיק <em>לקוח</em>'}</h2><span class="sp"></span><button data-act="close" aria-label="סגור">✕</button></div>
-  <div class="fg" style="margin-top:14px"><label class="f">מחיר שבועי קבוע ₪ (ריק = לפי מוצרים)<input type="text" data-num="1" inputmode="decimal" data-cflat value="${+C.flat>0?esc(C.flat):''}" placeholder="—"></label><label class="f">או מחיר חודשי קבוע ₪<input type="text" data-num="1" inputmode="decimal" data-cflatm value="${+C.flatMonth>0?esc(C.flatMonth):''}" placeholder="—"></label><label class="f">חוב עבר עד השבוע, לא כולל ₪<input type="text" data-num="1" inputmode="decimal" data-cdebt value="${+C.debt>0?esc(C.debt):''}" placeholder="0"><span class="mute" id="cdebtn" style="font-weight:400;font-size:13px">${esc(debtNote(C))}</span></label>${f('name','שם הלקוח')}${f('phone','טלפון','tel')}${f('address','כתובת למשלוח')}${f('contact','איש קשר')}${f('cphone','טלפון איש קשר','tel')}${f('note','הערות')}</div>
+  <div class="fg" style="margin-top:14px"><label class="f">מחיר שבועי קבוע ₪ (ריק = לפי מוצרים)<input type="text" data-num="1" inputmode="decimal" data-cflat value="${+C.flat>0?esc(C.flat):''}" placeholder="—"></label><label class="f">או מחיר חודשי קבוע ₪<input type="text" data-num="1" inputmode="decimal" data-cflatm value="${+C.flatMonth>0?esc(C.flatMonth):''}" placeholder="—"></label><label class="f">יתרה מלפני השבוע, לא כולל<select data-cdsign><option value="1" ${(+C.debt||0)>=0?'selected':''}>חוב עבר · הלקוח חייב</option><option value="-1" ${(+C.debt||0)<0?'selected':''}>יתרת עבר לזכות הלקוח · שילם מראש</option></select></label><label class="f">סכום ₪<input type="text" data-num="1" inputmode="decimal" data-cdebt value="${+C.debt?esc(Math.abs(+C.debt)):''}" placeholder="0"><span class="mute" id="cdebtn" style="font-weight:400;font-size:13px">${esc(debtNote(C))}</span></label>${f('name','שם הלקוח')}${f('phone','טלפון','tel')}${f('address','כתובת למשלוח')}${f('contact','איש קשר')}${f('cphone','טלפון איש קשר','tel')}${f('note','הערות')}</div>
   <label class="row" style="margin-top:10px"><input type="checkbox" data-cact style="width:22px;min-height:22px;accent-color:#B94045" ${C.active!==false?'checked':''}> לקוח פעיל (מקבל כל שישי)</label>
   <div class="sub" style="margin-top:18px">הזמנה קבועה לכל שבוע</div>
   ${C.lines.map((l,li)=>l.t==='p'
@@ -1121,7 +1123,7 @@ document.addEventListener('input',e=>{
     const pi=[...document.querySelectorAll('[data-bl]')].find(x=>x.dataset.bl===i+'.price');if(pi&&it.m)pi.placeholder=autoAmt(it);return}
   if(t.dataset.wa){const [i,f]=t.dataset.wa.split('.');WD.adj[+i][f]=f==='q'?+t.value:t.value;return}
   if(t.dataset.wrm){const [i,f]=t.dataset.wrm.split('.');WD.rem[+i][f]=f==='q'?+t.value:t.value;return}
-  if('cdebt' in t.dataset){const v=t.value===''?0:+t.value;if(v!==(+C.debt||0)){C.debt=v;C.debtUntil=nextFri();const n=$('#cdebtn');if(n)n.textContent=debtNote(C)}return}
+  if('cdebt' in t.dataset||'cdsign' in t.dataset){const sg=+($('[data-cdsign]')||{}).value||1,a=Math.abs(+(($('[data-cdebt]')||{}).value)||0),v=sg*a;if(v!==(+C.debt||0)){C.debt=v;C.debtUntil=nextFri();const n=$('#cdebtn');if(n)n.textContent=debtNote(C)}return}
 });
 document.addEventListener('change',e=>{
   const t=e.target;
@@ -1219,7 +1221,7 @@ document.addEventListener('click',async e=>{
   else if(a==='wr-add'){const m=merged(weekCalc(wkDate).per[WD.cid]||{items:[]});WD.rem.push({p:Object.keys(m)[0]||S.wk.products[0]?.id||'',q:1});drawWeek()}
   else if(a==='wr-rm'){WD.rem.splice(i,1);drawWeek()}
   else if(a==='cust-week'){wkDate=b.dataset.d;wkMonth=wkDate.slice(0,7);openWeek(b.dataset.id)}
-  else if(a==='cust-debtpaid'){const c=cust(b.dataset.id);if(b.dataset.sure){c.debt=0;render();mark(true);toast('החוב הקודם סומן כשולם')}else{b.dataset.sure=1;b.textContent='בטוח? לחצו שוב'}}
+  else if(a==='cust-debtpaid'){const c=cust(b.dataset.id);if(b.dataset.sure){const was=+c.debt||0;c.debt=0;render();mark(true);toast(was<0?'יתרת הזכות אופסה':'החוב הקודם סומן כשולם')}else{b.dataset.sure=1;b.textContent='בטוח? לחצו שוב'}}
   else if(a==='wk-auto'){const W=wkRecW(wkDate);for(const k in W.picks)if(k.startsWith(WD.cid+'|'))delete W.picks[k];$('#ov').classList.remove('on');WD=null;render();mark(true);toast('חזר לחלוקה אוטומטית')}
   else if(a==='wk-save'){const c=cust(WD.cid);
     for(const key in WD.touched){const l=c.lines[+key.split('|')[1]];if(wkLeft(key,l)!==0){$('#werr').textContent=`ב"${l.label}" צריך בדיוק ${l.q} יחידות`;return}}
