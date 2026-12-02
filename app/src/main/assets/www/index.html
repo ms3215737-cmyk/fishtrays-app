@@ -276,15 +276,19 @@ function migrate6(){
   for(const m of S.materials){m.low=m.low||0;if(!m.cat)m.cat=/סלמון|פורל|מקרל|הרינג|טונה|דג/.test(m.name)?'דגים':/ירקות|לימון|עשבי|בצל|חציל|עגבני|אבוקדו/.test(m.name)?'ירקות ופירות':/מגש|קופס|מכסה|שקית|פלסטיק|נייר/.test(m.name)?'פלסטיק ואריזה':'מוצרי מזווה'}
 }
 function autoAmt(it){const m=it.m&&S.materials.find(x=>x.id===it.m);if(!m)return 0;const up=+m.pack>0?+m.packCost||0:+m.cost||0;return Math.round((+it.q||0)*up*100)/100}
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.pb)return;
+  const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
+  if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
+  p.batch=nw;mark(true);render()});
 function migrate8(){
-  if(S.v>=8)return;S.v=8;
-  const p=S.wk.products.find(x=>x.name==='טונה טראמפ');if(!p)return;
+  if(S.v>=9)return;S.v=9;
+  const p=S.wk.products.find(x=>x.name==='טונה טראמפ');if(!p)return;p.batch=27;
   const get=(id,re)=>S.materials.find(m=>m.id===id)||S.materials.find(m=>re.test(m.name));
   const addMat=(id,name)=>{let m=S.materials.find(x=>x.id===id||x.name===name);if(!m){m={id,name,unit:'₪',stock:0,cost:1,waste:0,pack:0,packCost:0,low:0,cat:'מוצרי מזווה'};S.materials.push(m)}return m};
   const box=(p.mats||[]).find(mm=>{const m=S.materials.find(x=>x.id===mm.m);return m&&m.cat==='פלסטיק ואריזה'})||{m:'m-box280',q:1};
   const mayo=get('m-mayo',/מיונז/),tuna=get('mx-tuna',/^טונה מעושנת/),ro=get('m-redonion',/בצל סגול/);
   const sp=addMat('m-spice-trump','חרדל, שום ותבלינים (לפי ₪)'),pe=addMat('m-pesto','פסטו (לפי ₪)');
-  const N=27,r=x=>Math.round(x*10000)/10000;
+  const N=27,r=x=>Math.round(x*1e6)/1e6;
   p.mats=[box];
   if(mayo)p.mats.push({m:mayo.id,q:r(2.5/N)});
   if(tuna)p.mats.push({m:tuna.id,q:r(2/N)});
@@ -778,12 +782,14 @@ const prodCard=([p,i])=>`<div class="card"><div class="fg">
     <label class="f">עודף שבועי (יח')<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.extra" value="${esc(p.extra||0)}"></label>
     <label class="f">גודל קופסה (מ"ל)<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.ml" value="${esc(pml(p))}"></label>
     <label class="f">מוכן במקרר (יח')<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.stock" value="${esc(p.stock||0)}"></label>
-    <label class="f">קבוצת תחליפים<input data-k="wk.products.${i}.grp" value="${esc(p.grp||'')}" placeholder="למשל: הרינג לבן"></label></div>
+    <label class="f">קבוצת תחליפים<input data-k="wk.products.${i}.grp" value="${esc(p.grp||'')}" placeholder="למשל: הרינג לבן"></label>
+    <label class="f">כמה קופסאות יוצאות מסיר אחד<input type="text" data-num="1" inputmode="numeric" data-pb="${i}" value="${+p.batch>0?esc(p.batch):''}" placeholder="ריק = מתכון לקופסה אחת"></label></div>
     ${(p.grp||'').trim()?`<div class="mute">מחליף את: ${esc(S.wk.products.filter(x=>x!==p&&(x.grp||'').trim()===p.grp.trim()).map(x=>x.name).join(', ')||'אין עדיין מוצר נוסף בקבוצה')}</div>`:''}
-    <div class="calc">עלות ליחידה ${hasRecipe(p)?'לפי המתכון':+p.estCost>0?'משוערת':'(רק אריזה, אין מתכון)'}: ${nis2(unitCost(p))} · מחיר בסיס ₪${esc(p.price)}</div>
+    <div class="calc" data-pc="${i}">עלות ליחידה ${hasRecipe(p)?'לפי המתכון':+p.estCost>0?'משוערת':'(רק אריזה, אין מתכון)'}: ${nis2(unitCost(p))} · מחיר בסיס ₪${esc(p.price)}</div>
     <label class="f" style="margin-top:6px">עלות משוערת ליחידה כל עוד אין מתכון ₪<input type="text" data-num="1" inputmode="decimal" data-k="wk.products.${i}.estCost" value="${+p.estCost>0?esc(p.estCost):''}" placeholder="—"></label>
-    <details style="margin-top:8px"><summary class="gold">חומרי גלם ליחידה (${(p.mats||[]).length})</summary>
-    ${(p.mats||[]).map((mm,j)=>`<div class="mr"><select data-k="wk.products.${i}.mats.${j}.m">${opts(S.materials,mm.m,x=>x.id,x=>x.name+' ('+x.unit+')')}</select><input type="text" data-num="1" step="0.01" inputmode="decimal" data-k="wk.products.${i}.mats.${j}.q" value="${esc(mm.q)}" aria-label="כמות"><button class="x" data-act="rm-tmat" data-c="wk.products" data-i="${i}" data-j="${j}" aria-label="הסר">✕</button></div>`).join('')}
+    <details style="margin-top:8px"><summary class="gold">${+p.batch>0?`מתכון לסיר של ${esc(p.batch)} קופסאות`:'חומרי גלם לקופסה אחת'} (${(p.mats||[]).length})</summary>
+    ${+p.batch>0?'<p class="mute" style="margin:4px 0">כותבים כמה נכנס לסיר שלם, ברוטו כמו שקונים. האפליקציה מחלקת לבד לקופסה ומורידה בלאי. אריזה נשארת לקופסה אחת.</p>':''}
+    ${(p.mats||[]).map((mm,j)=>{const mt=find('materials',mm.m),pot=+p.batch>0&&!(mt&&mt.cat==='פלסטיק ואריזה');return `<div class="mr"><select data-k="wk.products.${i}.mats.${j}.m">${opts(S.materials,mm.m,x=>x.id,x=>x.name+' ('+x.unit+')')}</select>${pot?`<input type="text" data-num="1" inputmode="decimal" data-pq="${i}.${j}" value="${esc(Math.round((+mm.q||0)*p.batch*(mt?wf(mt):1)*1000)/1000)}" aria-label="כמות לסיר ברוטו">`:`<input type="text" data-num="1" step="0.01" inputmode="decimal" data-k="wk.products.${i}.mats.${j}.q" value="${esc(mm.q)}" aria-label="כמות לקופסה">`}<button class="x" data-act="rm-tmat" data-c="wk.products" data-i="${i}" data-j="${j}" aria-label="הסר">✕</button></div>`}).join('')}
     <button data-act="add-tmat" data-c="wk.products" data-i="${i}">+ חומר גלם</button></details>
     <div class="row" style="margin-top:6px"><span class="sp"></span><button class="x" data-act="rm" data-c="wk.products" data-i="${i}">מחק מוצר</button></div></div>`;
 function vWSetup(){
@@ -1112,7 +1118,8 @@ function drawSheet(){
 }
 
 function setPath(p,v){const k=p.split('.');let o=S;for(let i=0;i<k.length-1;i++)o=o[k[i]];o[k[k.length-1]]=v}
-function liveCosts(){document.querySelectorAll('[data-tc]').forEach(el=>{const t=S.trays[+el.dataset.tc];if(t)el.textContent=trayCalc(t)})}
+function liveCosts(){document.querySelectorAll('[data-tc]').forEach(el=>{const t=S.trays[+el.dataset.tc];if(t)el.textContent=trayCalc(t)});
+  document.querySelectorAll('[data-pc]').forEach(el=>{const p=S.wk.products[+el.dataset.pc];if(p)el.textContent=`עלות ליחידה ${hasRecipe(p)?'לפי המתכון':+p.estCost>0?'משוערת':'(רק אריזה, אין מתכון)'}: ${nis2(unitCost(p))} · מחיר בסיס ₪${p.price}`})}
 
 document.addEventListener('input',e=>{
   const t=e.target;
@@ -1120,6 +1127,8 @@ document.addEventListener('input',e=>{
   if(t.id==='fq'){fq=t.value;listOrders();return}
   if(t.dataset.d){D[t.dataset.d]=t.dataset.num?+t.value:t.value;if(t.dataset.d==='paid'){drawSheet();return}$('#dtot').innerHTML=dtot();return}
   if(t.dataset.di){D.items[+t.dataset.di][t.dataset.df]=t.dataset.df==='q'?+t.value:t.value;$('#dtot').innerHTML=dtot();return}
+  if(t.dataset.pq){const [i,j]=t.dataset.pq.split('.'),p=S.wk.products[+i],b=+p.batch||1,mt=find('materials',p.mats[+j].m);p.mats[+j].q=Math.round((+t.value||0)/b/(mt?wf(mt):1)*1e6)/1e6;mark(false);refreshKpis();liveCosts();return}
+  if(t.dataset.pb)return;
   if(t.dataset.k){setPath(t.dataset.k,t.dataset.num?+t.value:t.value);mark(false);refreshKpis();liveCosts();return}
   if('c' in t.dataset&&C){C[t.dataset.c]=t.value;return}
   if(t.dataset.cl){const [i,f]=t.dataset.cl.split('.');C.lines[+i][f]=f==='q'?+t.value:t.value;return}
