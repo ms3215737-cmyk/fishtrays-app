@@ -609,8 +609,16 @@ function weekCalc(date){
   const auto=[];
   for(const f of flex){const m=picks[f.key]||f.l.def;if(ok(f,m)){f.manual=!!picks[f.key];f.alloc={};for(const k in m)if(+m[k]){f.alloc[k]=+m[k];add(f.c,k,+m[k],f.l.label)}}else auto.push(f)}
   auto.sort((a,b)=>a.l.allow.length-b.l.allow.length);
+  const wi=Math.round(Date.parse(date+'T12:00:00Z')/864e5/7);
   for(const f of auto){const al=f.l.allow.filter(prod);f.alloc={};if(!al.length)continue;
     const cnt=per[f.c.id].cnt;
+    if(!f.l.mix&&date>='2026-12-04'){
+      // whole line is one type; the type rotates every week, and differs from this customer's other lines when possible
+      const n=al.length,st=((wi+S.wk.customers.indexOf(f.c)+f.li)%n+n)%n;let best=null;
+      for(let k=0;k<n;k++){const p=al[(st+k)%n];if(!(cnt[p]>0)){best=p;break}}
+      if(!best)best=al[st];const q=+f.l.q||0;
+      if(q){f.alloc[best]=q;tot[best]=(tot[best]||0)+q;cnt[best]=(cnt[best]||0)+q;per[f.c.id].items.push({p:best,q,lab:f.l.label})}
+      continue}
     for(let i=0;i<(+f.l.q||0);i++){let best=null,bk=null;
       al.forEach((p,ix)=>{const k=[cnt[p]||0,tot[p]||0,ix];if(!bk||k[0]<bk[0]||(k[0]===bk[0]&&(k[1]<bk[1]||(k[1]===bk[1]&&k[2]<bk[2])))){bk=k;best=p}});
       f.alloc[best]=(f.alloc[best]||0)+1;tot[best]=(tot[best]||0)+1;cnt[best]=(cnt[best]||0)+1}
@@ -823,7 +831,7 @@ function drawCust(){
   ${C.lines.map((l,li)=>l.t==='p'
     ?`<div class="line"><div class="it"><select data-cl="${li}.p" aria-label="מוצר">${opts(S.wk.products,l.p,x=>x.id,x=>x.name)}</select><input type="text" data-num="1" min="1" inputmode="numeric" data-cl="${li}.q" value="${esc(l.q)}" aria-label="כמות"><button class="x" data-act="cl-rm" data-i="${li}">✕</button></div></div>`
     :`<div class="line"><div class="row"><b class="gold">משבצת גמישה</b><span class="sp"></span><button class="x" data-act="cl-rm" data-i="${li}">✕</button></div>
-      <div class="fg"><label class="f">שם<input data-cl="${li}.label" value="${esc(l.label)}"></label><label class="f">כמות<input type="text" data-num="1" inputmode="numeric" data-cl="${li}.q" value="${esc(l.q)}"></label><label class="f">הערה<input data-cl="${li}.note" value="${esc(l.note||'')}"></label></div>
+      <div class="fg"><label class="f">שם<input data-cl="${li}.label" value="${esc(l.label)}"></label><label class="f">כמות<input type="text" data-num="1" inputmode="numeric" data-cl="${li}.q" value="${esc(l.q)}"></label><label class="f">הערה<input data-cl="${li}.note" value="${esc(l.note||'')}"></label><label class="f">בכל שבוע<select data-cl="${li}.mix"><option value="" ${l.mix?'':'selected'}>כל הכמות מאותו סוג, מתחלף משבוע לשבוע</option><option value="1" ${l.mix?'selected':''}>לערבב כמה סוגים</option></select></label></div>
       ${allowBox(l,li)}</div>`).join('')||'<p class="mute">אין עדיין שורות</p>'}
   <div class="row"><button data-act="cl-add-p">+ מוצר קבוע</button><button data-act="cl-add-f">+ משבצת גמישה</button></div>
   <div class="sub" style="margin-top:18px" id="cprices">מחירים ללקוח הזה</div><p class="mute">ליד כל מוצר כתוב מחיר הבסיס שלו. כותבים בשדה רק מחיר מיוחד ללקוח הזה, ושדה ריק (—) אומר שהוא משלם את מחיר הבסיס. את מחיר הבסיס עצמו משנים ב"הגדרות". אפשר למלא מחיר לכל הקטגוריה בבת אחת.</p>
