@@ -280,6 +280,22 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate13(){
+  if(S.v>=13)return;S.v=13;
+  const c=S.wk.customers.find(x=>x.name==='מגדנות אליהו');if(!c)return;
+  const kich=new Set(S.wk.products.filter(p=>/קיכ/.test(p.name)).map(p=>p.id));if(!kich.size)return;
+  const keep=c.lines.filter(l=>!(l.t==='p'&&kich.has(l.p)));
+  // keep dupWith/line indexes valid after removing lines
+  const map=new Map();c.lines.forEach((l,i)=>{const j=keep.indexOf(l);if(j>=0)map.set(i,j)});
+  for(const l of keep){if(l.allow)l.allow=l.allow.filter(id=>!kich.has(id));if(l.dupWith)l.dupWith=l.dupWith.map(i=>map.get(i)).filter(i=>i!=null)}
+  c.lines=keep;
+}
+function migrate12(){
+  if(S.v>=12)return;S.v=12;
+  const c=S.wk.customers.find(x=>x.name==='מגדנות אליהו');if(!c)return;
+  const hi=c.lines.findIndex(x=>x.t==='f'&&/הרינג/.test(x.label)),fi=c.lines.findIndex(x=>x.t==='f'&&/דגים/.test(x.label)&&!/נוסף/.test(x.label));
+  if(hi<0||fi<0)return;c.lines[fi].dupWith=[hi];
+}
 function migrate11(){
   if(S.v>=11)return;S.v=11;
   const c=S.wk.customers.find(x=>x.name==='מגדנות אליהו');if(!c)return;
@@ -323,7 +339,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -617,9 +633,10 @@ function weekCalc(date,depth=1){
   const custs=S.wk.customers.filter(c=>c.active!==false&&!skip[c.id]);
   const tot={},per={},flex=[];
   for(const c of custs)per[c.id]={items:[],cnt:{}};
-  const add=(c,p,q,lab)=>{if(!prod(p)||!q)return;tot[p]=(tot[p]||0)+q;const P=per[c.id];P.items.push({p,q,lab});P.cnt[p]=(P.cnt[p]||0)+q};
+  const used={};const mark1=(c,p,li)=>{if(li==null)return;((used[c.id]??={})[p]??=new Set()).add(li)};
+  const add=(c,p,q,lab,li)=>{if(!prod(p)||!q)return;tot[p]=(tot[p]||0)+q;const P=per[c.id];P.items.push({p,q,lab});P.cnt[p]=(P.cnt[p]||0)+q;mark1(c,p,li)};
   for(const c of custs){
-    c.lines.forEach((l,li)=>{if(l.t==='p')add(c,l.p,+l.q||0);else flex.push({c,l,li,key:c.id+'|'+li})});
+    c.lines.forEach((l,li)=>{if(l.t==='p')add(c,l.p,+l.q||0,undefined,li);else flex.push({c,l,li,key:c.id+'|'+li})});
     for(const a of (W.adj||{})[c.id]||[])add(c,a.p,+a.q||0,'תוספת השבוע')}
   const ok=(f,m)=>{if(!m)return false;let s=0;for(const k in m){if(+m[k]&&!f.l.allow.includes(k))return false;s+=+m[k]||0}return s===(+f.l.q||0)};
   const auto=[];
@@ -634,9 +651,9 @@ function weekCalc(date,depth=1){
       for(const [k,q] of miss)for(let i=0;i<q;i++){
         const alt=al.filter(p=>left(p)>0).sort((a,b)=>left(b)-left(a)||mg(b)-mg(a))[0]||k;
         f.alloc[alt]=(f.alloc[alt]||0)+1;tot[alt]=(tot[alt]||0)+1}
-      for(const k in f.alloc){tot[k]-=f.alloc[k];add(f.c,k,f.alloc[k],f.l.label)}
+      for(const k in f.alloc){tot[k]-=f.alloc[k];add(f.c,k,f.alloc[k],f.l.label,f.li)}
       f.swapped=miss.length>0;continue}
-    for(const k in m)if(+m[k]){f.alloc[k]=+m[k];add(f.c,k,+m[k],f.l.label)}}
+    for(const k in m)if(+m[k]){f.alloc[k]=+m[k];add(f.c,k,+m[k],f.l.label,f.li)}}
   auto.sort((a,b)=>a.l.allow.length-b.l.allow.length);
   let prevK;
   for(const f of auto){const al=f.l.allow.filter(prod);f.alloc={};if(!al.length)continue;
@@ -646,19 +663,21 @@ function weekCalc(date,depth=1){
       // most ready stock in the fridge, not the same as last week, then best profit margin
       prevK??=depth>0?weekCalc(addDays(date,-7),0):null;
       const pf=prevK&&prevK.flex.find(x=>x.key===f.key),last=pf&&pf.alloc?Object.keys(pf.alloc)[0]:null;
-      const key=p=>[cnt[p]>0?1:0,-left(p),p===last?1:0,-mg(p)];
+      // lines served at different meals (dupWith) may share a type
+      const dw=(l,o)=>(l.dupWith||[]).includes(o),clash=p=>{const u=(used[f.c.id]||{})[p];if(!u)return 0;for(const o of u)if(!(o!==f.li&&(dw(f.l,o)||dw(f.c.lines[o]||{},f.li))))return 1;return 0};
+      const key=p=>[clash(p),-left(p),p===last?1:0,-mg(p)];
       const cmp=(a,b)=>{const A=key(a),B=key(b);for(let i=0;i<A.length;i++)if(A[i]!==B[i])return A[i]-B[i];return 0};
       // a line can be split into parts (e.g. 3 of one non-mayo herring + 1 free); each part is a single type
       const lq=+f.l.q||0,parts=(f.l.parts||[]).filter(x=>+x.q>0);
       const use=parts.length?parts.map(x=>({q:Math.min(+x.q,lq),allow:(x.allow||f.l.allow).filter(prod)})):[{q:lq,allow:al}];
       let rest=lq-use.reduce((a,x)=>a+x.q,0);if(rest>0)use.push({q:rest,allow:al});
       for(const u of use){if(!u.q||!u.allow.length)continue;const best=[...u.allow].sort(cmp)[0];
-        f.alloc[best]=(f.alloc[best]||0)+u.q;tot[best]=(tot[best]||0)+u.q;cnt[best]=(cnt[best]||0)+u.q;per[f.c.id].items.push({p:best,q:u.q,lab:f.l.label})}
+        f.alloc[best]=(f.alloc[best]||0)+u.q;tot[best]=(tot[best]||0)+u.q;cnt[best]=(cnt[best]||0)+u.q;mark1(f.c,best,f.li);per[f.c.id].items.push({p:best,q:u.q,lab:f.l.label})}
       continue}
     for(let i=0;i<(+f.l.q||0);i++){let best=null,bk=null;
       al.forEach((p,ix)=>{const k=[cnt[p]||0,tot[p]||0,ix];if(!bk||k[0]<bk[0]||(k[0]===bk[0]&&(k[1]<bk[1]||(k[1]===bk[1]&&k[2]<bk[2])))){bk=k;best=p}});
       f.alloc[best]=(f.alloc[best]||0)+1;tot[best]=(tot[best]||0)+1;cnt[best]=(cnt[best]||0)+1}
-    for(const k in f.alloc)per[f.c.id].items.push({p:k,q:f.alloc[k],lab:f.l.label})}
+    for(const k in f.alloc){mark1(f.c,k,f.li);per[f.c.id].items.push({p:k,q:f.alloc[k],lab:f.l.label})}}
   for(const c of custs)for(const r of (W.rem||{})[c.id]||[]){const q=Math.min(+r.q||0,per[c.id].cnt[r.p]||0);if(q>0)add(c,r.p,-q,'הורדה')}
   const extra={},make={};
   const fg={},need={};for(const p of S.wk.products){if(+p.extra>0)extra[p.id]=+p.extra;fg[p.id]=+p.stock||0;need[p.id]=(tot[p.id]||0)+(extra[p.id]||0);const q=Math.max(0,need[p.id]-fg[p.id]);if(q)make[p.id]=q}
@@ -869,6 +888,7 @@ function drawCust(){
     :`<div class="line"><div class="row"><b class="gold">משבצת גמישה</b><span class="sp"></span><button class="x" data-act="cl-rm" data-i="${li}">✕</button></div>
       <div class="fg"><label class="f">שם<input data-cl="${li}.label" value="${esc(l.label)}"></label><label class="f">כמות<input type="text" data-num="1" inputmode="numeric" data-cl="${li}.q" value="${esc(l.q)}"></label><label class="f">הערה<input data-cl="${li}.note" value="${esc(l.note||'')}"></label><label class="f">בכל שבוע<select data-cl="${li}.mix"><option value="" ${l.mix?'':'selected'}>כל הכמות מאותו סוג, מתחלף משבוע לשבוע</option><option value="1" ${l.mix?'selected':''}>לערבב כמה סוגים</option></select></label></div>
       ${(l.parts||[]).length?`<p class="calc">כלל קבוע: ${l.parts.map(x=>`${x.q} מסוג אחד${x.label?` (${esc(x.label)})`:''}`).join(' + ')}${(+l.q||0)-l.parts.reduce((a,x)=>a+(+x.q||0),0)>0?` + ${(+l.q||0)-l.parts.reduce((a,x)=>a+(+x.q||0),0)} חופשי`:''}</p>`:''}
+      ${(l.dupWith||[]).length?`<p class="calc">מוגש בסעודה אחרת: מותר אותו סוג כמו ב${esc(l.dupWith.map(o=>(C.lines[o]||{}).label||'').join(', '))}</p>`:''}
       ${allowBox(l,li)}</div>`).join('')||'<p class="mute">אין עדיין שורות</p>'}
   <div class="row"><button data-act="cl-add-p">+ מוצר קבוע</button><button data-act="cl-add-f">+ משבצת גמישה</button></div>
   <div class="sub" style="margin-top:18px" id="cprices">מחירים ללקוח הזה</div><p class="mute">ליד כל מוצר כתוב מחיר הבסיס שלו. כותבים בשדה רק מחיר מיוחד ללקוח הזה, ושדה ריק (—) אומר שהוא משלם את מחיר הבסיס. את מחיר הבסיס עצמו משנים ב"הגדרות". אפשר למלא מחיר לכל הקטגוריה בבת אחת.</p>
@@ -1112,7 +1132,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1307,7 +1327,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
