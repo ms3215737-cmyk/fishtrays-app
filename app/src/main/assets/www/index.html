@@ -280,6 +280,13 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate11(){
+  if(S.v>=11)return;S.v=11;
+  const c=S.wk.customers.find(x=>x.name==='מגדנות אליהו');if(!c)return;
+  const l=c.lines.find(x=>x.t==='f'&&/הרינג/.test(x.label));if(!l||!(+l.q>3))return;
+  const noMayo=l.allow.filter(id=>{const p=S.wk.products.find(x=>x.id===id);return p&&!/מיונז/.test(p.name)});
+  l.parts=[{q:3,allow:noMayo,label:'בלי מיונז'}];
+}
 function migrate10(){
   if(S.v>=10)return;S.v=10;
   const c=S.wk.customers.find(x=>x.name==='נועם אלימלך');if(!c)return;
@@ -316,7 +323,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -641,8 +648,12 @@ function weekCalc(date,depth=1){
       const pf=prevK&&prevK.flex.find(x=>x.key===f.key),last=pf&&pf.alloc?Object.keys(pf.alloc)[0]:null;
       const key=p=>[cnt[p]>0?1:0,-left(p),p===last?1:0,-mg(p)];
       const cmp=(a,b)=>{const A=key(a),B=key(b);for(let i=0;i<A.length;i++)if(A[i]!==B[i])return A[i]-B[i];return 0};
-      const best=[...al].sort(cmp)[0];const q=+f.l.q||0;
-      if(q){f.alloc[best]=q;tot[best]=(tot[best]||0)+q;cnt[best]=(cnt[best]||0)+q;per[f.c.id].items.push({p:best,q,lab:f.l.label})}
+      // a line can be split into parts (e.g. 3 of one non-mayo herring + 1 free); each part is a single type
+      const lq=+f.l.q||0,parts=(f.l.parts||[]).filter(x=>+x.q>0);
+      const use=parts.length?parts.map(x=>({q:Math.min(+x.q,lq),allow:(x.allow||f.l.allow).filter(prod)})):[{q:lq,allow:al}];
+      let rest=lq-use.reduce((a,x)=>a+x.q,0);if(rest>0)use.push({q:rest,allow:al});
+      for(const u of use){if(!u.q||!u.allow.length)continue;const best=[...u.allow].sort(cmp)[0];
+        f.alloc[best]=(f.alloc[best]||0)+u.q;tot[best]=(tot[best]||0)+u.q;cnt[best]=(cnt[best]||0)+u.q;per[f.c.id].items.push({p:best,q:u.q,lab:f.l.label})}
       continue}
     for(let i=0;i<(+f.l.q||0);i++){let best=null,bk=null;
       al.forEach((p,ix)=>{const k=[cnt[p]||0,tot[p]||0,ix];if(!bk||k[0]<bk[0]||(k[0]===bk[0]&&(k[1]<bk[1]||(k[1]===bk[1]&&k[2]<bk[2])))){bk=k;best=p}});
@@ -857,6 +868,7 @@ function drawCust(){
     ?`<div class="line"><div class="it"><select data-cl="${li}.p" aria-label="מוצר">${opts(S.wk.products,l.p,x=>x.id,x=>x.name)}</select><input type="text" data-num="1" min="1" inputmode="numeric" data-cl="${li}.q" value="${esc(l.q)}" aria-label="כמות"><button class="x" data-act="cl-rm" data-i="${li}">✕</button></div></div>`
     :`<div class="line"><div class="row"><b class="gold">משבצת גמישה</b><span class="sp"></span><button class="x" data-act="cl-rm" data-i="${li}">✕</button></div>
       <div class="fg"><label class="f">שם<input data-cl="${li}.label" value="${esc(l.label)}"></label><label class="f">כמות<input type="text" data-num="1" inputmode="numeric" data-cl="${li}.q" value="${esc(l.q)}"></label><label class="f">הערה<input data-cl="${li}.note" value="${esc(l.note||'')}"></label><label class="f">בכל שבוע<select data-cl="${li}.mix"><option value="" ${l.mix?'':'selected'}>כל הכמות מאותו סוג, מתחלף משבוע לשבוע</option><option value="1" ${l.mix?'selected':''}>לערבב כמה סוגים</option></select></label></div>
+      ${(l.parts||[]).length?`<p class="calc">כלל קבוע: ${l.parts.map(x=>`${x.q} מסוג אחד${x.label?` (${esc(x.label)})`:''}`).join(' + ')}${(+l.q||0)-l.parts.reduce((a,x)=>a+(+x.q||0),0)>0?` + ${(+l.q||0)-l.parts.reduce((a,x)=>a+(+x.q||0),0)} חופשי`:''}</p>`:''}
       ${allowBox(l,li)}</div>`).join('')||'<p class="mute">אין עדיין שורות</p>'}
   <div class="row"><button data-act="cl-add-p">+ מוצר קבוע</button><button data-act="cl-add-f">+ משבצת גמישה</button></div>
   <div class="sub" style="margin-top:18px" id="cprices">מחירים ללקוח הזה</div><p class="mute">ליד כל מוצר כתוב מחיר הבסיס שלו. כותבים בשדה רק מחיר מיוחד ללקוח הזה, ושדה ריק (—) אומר שהוא משלם את מחיר הבסיס. את מחיר הבסיס עצמו משנים ב"הגדרות". אפשר למלא מחיר לכל הקטגוריה בבת אחת.</p>
@@ -1100,7 +1112,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1295,7 +1307,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
