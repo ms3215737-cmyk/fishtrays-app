@@ -596,7 +596,7 @@ const wkRecW=d=>{const w=S.wk.weeks[d]??={};for(const k of ['skip','adj','picks'
 const friTime=d=>{const [hh,mm]=(S.wk.time||'08:00').split(':');const t=pd(d);t.setHours(+hh||0,+mm||0);return t.getTime()};
 const lineTxt=l=>l.t==='p'?`${l.q}× ${(prod(l.p)||{}).name||'?'}`:`${l.q} ${l.label||'גמיש'}`;
 
-function weekCalc(date){
+function weekCalc(date,depth=1){
   const W=wkRec(date),skip=W.skip||{},picks=W.picks||{};
   const custs=S.wk.customers.filter(c=>c.active!==false&&!skip[c.id]);
   const tot={},per={},flex=[];
@@ -609,14 +609,19 @@ function weekCalc(date){
   const auto=[];
   for(const f of flex){const m=picks[f.key]||f.l.def;if(ok(f,m)){f.manual=!!picks[f.key];f.alloc={};for(const k in m)if(+m[k]){f.alloc[k]=+m[k];add(f.c,k,+m[k],f.l.label)}}else auto.push(f)}
   auto.sort((a,b)=>a.l.allow.length-b.l.allow.length);
-  const wi=Math.round(Date.parse(date+'T12:00:00Z')/864e5/7);
+  let prevK;
   for(const f of auto){const al=f.l.allow.filter(prod);f.alloc={};if(!al.length)continue;
     const cnt=per[f.c.id].cnt;
     if(!f.l.mix&&date>='2026-12-04'){
-      // whole line is one type; the type rotates every week, and differs from this customer's other lines when possible
-      const n=al.length,st=((wi+S.wk.customers.indexOf(f.c)+f.li)%n+n)%n;let best=null;
-      for(let k=0;k<n;k++){const p=al[(st+k)%n];if(!(cnt[p]>0)){best=p;break}}
-      if(!best)best=al[st];const q=+f.l.q||0;
+      // whole line is one type. Priority: not already in this customer's order this week,
+      // most ready stock in the fridge, not the same as last week, then best profit margin
+      prevK??=depth>0?weekCalc(addDays(date,-7),0):null;
+      const pf=prevK&&prevK.flex.find(x=>x.key===f.key),last=pf&&pf.alloc?Object.keys(pf.alloc)[0]:null;
+      const left=p=>Math.max(0,(+(prod(p)||{}).stock||0)-(tot[p]||0));
+      const mg=p=>{const x=prod(p),pr=+x.price||0;return pr?(pr-unitCost(x))/pr:0};
+      const key=p=>[cnt[p]>0?1:0,-left(p),p===last?1:0,-mg(p)];
+      const cmp=(a,b)=>{const A=key(a),B=key(b);for(let i=0;i<A.length;i++)if(A[i]!==B[i])return A[i]-B[i];return 0};
+      const best=[...al].sort(cmp)[0];const q=+f.l.q||0;
       if(q){f.alloc[best]=q;tot[best]=(tot[best]||0)+q;cnt[best]=(cnt[best]||0)+q;per[f.c.id].items.push({p:best,q,lab:f.l.label})}
       continue}
     for(let i=0;i<(+f.l.q||0);i++){let best=null,bk=null;
