@@ -624,7 +624,7 @@ const prod=id=>S.wk.products.find(p=>p.id===id);
 const cust=id=>S.wk.customers.find(c=>c.id===id);
 const price=(c,pid)=>{const v=c.prices&&c.prices[pid];return v!=null&&v!==''?+v:+((prod(pid)||{}).price)||0};
 const wkRec=d=>S.wk.weeks[d]||{};
-const wkRecW=d=>{const w=S.wk.weeks[d]??={};for(const k of ['skip','adj','picks','done','deliv','rem'])w[k]??={};return w};
+const wkRecW=d=>{const w=S.wk.weeks[d]??={};for(const k of ['skip','adj','picks','done','deliv','rem','casual'])w[k]??={};return w};
 const friTime=d=>{const [hh,mm]=(S.wk.time||'08:00').split(':');const t=pd(d);t.setHours(+hh||0,+mm||0);return t.getTime()};
 const lineTxt=l=>l.t==='p'?`${l.q}× ${(prod(l.p)||{}).name||'?'}`:`${l.q} ${l.label||'גמיש'}`;
 
@@ -632,12 +632,14 @@ function weekCalc(date,depth=1){
   const W=wkRec(date),skip=W.skip||{},picks=W.picks||{};
   const custs=S.wk.customers.filter(c=>c.active!==false&&!skip[c.id]);
   const tot={},per={},flex=[];
+  for(const x of Object.values(W.casual||{}))custs.push({id:'x-'+x.id,xid:x.id,casual:true,name:x.name||'מזדמן',phone:x.phone||'',address:x.address||'',note:x.note||'',disc:+x.disc||0,active:true,lines:[],prices:{},xitems:x.items||[]});
   for(const c of custs)per[c.id]={items:[],cnt:{}};
   const used={};const mark1=(c,p,li)=>{if(li==null)return;((used[c.id]??={})[p]??=new Set()).add(li)};
   const add=(c,p,q,lab,li)=>{if(!prod(p)||!q)return;tot[p]=(tot[p]||0)+q;const P=per[c.id];P.items.push({p,q,lab});P.cnt[p]=(P.cnt[p]||0)+q;mark1(c,p,li)};
   for(const c of custs){
     c.lines.forEach((l,li)=>{if(l.t==='p')add(c,l.p,+l.q||0,undefined,li);else flex.push({c,l,li,key:c.id+'|'+li})});
-    for(const a of (W.adj||{})[c.id]||[])add(c,a.p,+a.q||0,'תוספת השבוע')}
+    for(const a of (W.adj||{})[c.id]||[])add(c,a.p,+a.q||0,'תוספת השבוע');
+    if(c.casual)for(const it of c.xitems)add(c,it.p,+it.q||0)}
   const ok=(f,m)=>{if(!m)return false;let s=0;for(const k in m){if(+m[k]&&!f.l.allow.includes(k))return false;s+=+m[k]||0}return s===(+f.l.q||0)};
   const auto=[];
   const left=p=>Math.max(0,(+(prod(p)||{}).stock||0)-(tot[p]||0));
@@ -690,7 +692,7 @@ function weekCalc(date,depth=1){
   const adjRev={},nFri=fridays(date.slice(0,7)).length||4;
   for(const c of custs){const fm=+c.flatMonth>0,fw=!fm&&+c.flat>0;let a=0,s=0;
     for(const it of per[c.id].items){const v=price(c,it.p)*it.q;if(it.lab==='תוספת השבוע'||it.lab==='הורדה')a+=v;else if(!fm&&!fw)s+=v}
-    s+=a+(fm?+c.flatMonth/nFri:fw?+c.flat:0);adjRev[c.id]=a;rev[c.id]=s;revT+=s}
+    s+=a+(fm?+c.flatMonth/nFri:fw?+c.flat:0);if(c.casual)s=Math.max(0,s-c.disc);adjRev[c.id]=a;rev[c.id]=s;revT+=s}
   return {date,custs,per,tot,extra,make,flex,rev,revT,W,adjRev,fg};
 }
 const merged=P=>{const m={};for(const it of P.items)m[it.p]=(m[it.p]||0)+it.q;for(const k in m)if(m[k]<=0)delete m[k];return m};
@@ -758,13 +760,48 @@ function vWDash(R){
   <div class="card"><h3>לקוחות (${K.custs.length})</h3>${K.custs.map(c=>`<div class="mini"><span>${esc(c.name)}</span><span class="mute">${K.per[c.id].items.reduce((a,i)=>a+i.q,0)} יח'</span><b>${nis(K.rev[c.id])}</b></div>`).join('')}</div>
   ${R.runs.length?`<div class="card"><h3>עישון, כבישה ופילוט</h3>${runsCard(R)}</div>`:''}</div></div>`;
 }
+function surplus(K){const o={};for(const p of S.wk.products){const v=(+p.stock||0)-(K.tot[p.id]||0);if(v>0)o[p.id]=v}return o}
+function vWFridge(R){
+  const K=R.K,sp=surplus(K),ids=Object.keys(sp),u=ids.reduce((a,k)=>a+sp[k],0),val=ids.reduce((a,k)=>a+sp[k]*(+prod(k).price||0),0),cost=ids.reduce((a,k)=>a+sp[k]*unitCost(prod(k)),0);
+  const short=S.wk.products.filter(p=>(K.tot[p.id]||0)>(+p.stock||0)&&(+p.stock||0)>0);
+  return wnav('עודף במקרר')+`<p class="mute" style="margin:0 0 10px">מה שמוכן במקרר פחות מה שכבר הוזמן לשישי הזה, כולל הזמנות מזדמנות. את הכמות במקרר מעדכנים במסך "השבוע".</p>
+  <div class="kpis" style="margin-bottom:12px"><div class="kpi"><b>${u}</b><span>יחידות עודף</span></div><div class="kpi"><b>${nis(val)}</b><span>שווי במחיר בסיס</span></div><div class="kpi"><b>${nis(cost)}</b><span>עלות</span></div></div>
+  <div class="row" style="margin-bottom:12px"><button class="pri" data-act="x-new">+ הזמנה מזדמנת מהעודף</button></div>
+  ${u?`<div class="grid2">${S.wk.cats.map(cat=>{const ps=S.wk.products.filter(p=>p.cat===cat&&sp[p.id]);if(!ps.length)return '';
+    return `<div class="card"><h3>${esc(cat)} · ${ps.reduce((a,p)=>a+sp[p.id],0)}</h3><div class="ilist">${ps.map(p=>`<b>${sp[p.id]}</b><span>${esc(p.name)} <span class="mute">· במקרר ${num(+p.stock||0)}, הוזמנו ${K.tot[p.id]||0}</span></span>`).join('')}</div></div>`}).join('')}</div>`:'<div class="empty">אין עודף. כל מה שבמקרר כבר הוזמן לשבוע הזה.</div>'}`;
+}
+function casualBook(){const m={};for(const d of Object.keys(S.wk.weeks).sort())for(const x of Object.values((S.wk.weeks[d]||{}).casual||{}))if(x.name)m[x.name]={phone:x.phone||'',address:x.address||''};return m}
+let X=null;
+function openCasual(id){const W=wkRecW(wkDate),x=id&&W.casual[id];
+  X=x?JSON.parse(JSON.stringify(x)):{id:uid(),name:'',phone:'',address:'',note:'',disc:0,paid:false,items:[],isNew:true};
+  drawCasual();$('#ov').classList.add('on')}
+function drawCasual(){
+  const K=weekCalc(wkDate),sp=surplus(K),q={};for(const it of X.items)q[it.p]=(q[it.p]||0)+(+it.q||0);
+  if(!X.isNew)for(const k in q)sp[k]=(sp[k]||0)+q[k];
+  const bk=casualBook(),tot=X.items.reduce((a,it)=>a+(+it.q||0)*(+(prod(it.p)||{}).price||0),0);
+  $('#sheet').innerHTML=`<div class="row"><h2 style="margin:0">הזמנה <em>מזדמנת</em> · ${esc(fdS(wkDate))}</h2><span class="sp"></span><button data-act="close" aria-label="סגור">✕</button></div>
+  <div class="fg" style="margin-top:12px"><label class="f">שם<input data-x="name" list="xbook" value="${esc(X.name)}" autocomplete="off"></label><datalist id="xbook">${Object.keys(bk).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <label class="f">טלפון<input data-x="phone" type="tel" value="${esc(X.phone)}"></label><label class="f">כתובת (ריק = איסוף)<input data-x="address" value="${esc(X.address)}"></label><label class="f">הערה<input data-x="note" value="${esc(X.note)}"></label></div>
+  <p class="mute" style="margin:10px 0 4px">כותבים כמות רק ליד מה שהלקוח רוצה. <b class="ok">ירוק</b> = יש עודף מוכן במקרר.</p>
+  ${S.wk.cats.map(cat=>{const ps=S.wk.products.filter(p=>p.cat===cat);if(!ps.length)return '';
+    return `<details ${ps.some(p=>q[p.id]||sp[p.id])?'open':''}><summary class="gold">${esc(cat)}</summary>${ps.map(p=>`<div class="pick"><span>${esc(p.name)} <span class="mute">₪${esc(p.price)}</span>${sp[p.id]?` <b class="ok" style="font-size:13px">עודף ${sp[p.id]}</b>`:''}</span><input type="text" data-num="1" inputmode="numeric" data-xq="${esc(p.id)}" value="${q[p.id]||''}" placeholder="0" aria-label="כמות ${esc(p.name)}"></div>`).join('')}</details>`}).join('')}
+  <div class="fg" style="margin-top:10px"><label class="f">הנחה ₪<input type="text" data-num="1" inputmode="decimal" data-x="disc" value="${+X.disc?esc(X.disc):''}" placeholder="0"></label></div>
+  <p class="calc" id="xtot">${casualTot(tot)}</p>
+  <label class="row" style="gap:8px"><input type="checkbox" data-xpaid ${X.paid?'checked':''} style="width:20px;min-height:20px"> שולם</label>
+  <div class="row" style="margin-top:14px">${X.isNew?'':'<button class="x" data-act="x-del">מחק הזמנה</button>'}<span class="sp"></span><button class="pri" data-act="x-save">שמור הזמנה</button></div>`;
+}
+const casualTot=t=>{const d=+X.disc||0,n=X.items.reduce((a,it)=>a+(+it.q||0),0);return `${n} יח' · ${nis(t)}${d?` − הנחה ${nis(d)} = <b>${nis(Math.max(0,t-d))}</b>`:''}`};
+function casualCard(K){const L=K.custs.filter(c=>c.casual);
+  return `<h2 style="margin-top:24px">הזמנות <em>מזדמנות</em></h2><div class="row" style="margin-bottom:8px"><button class="pri" data-act="x-new">+ הזמנה מזדמנת</button><span class="sp"></span><a class="l" href="#w-fridge">מה יש בעודף?</a></div>
+  ${L.map(c=>{const x=(K.W.casual||{})[c.xid]||{};return `<details class="crow ${x.paid?'paid':''}"><summary><b>${esc(c.name)}</b><span class="mute">${K.per[c.id].items.reduce((a,i)=>a+i.q,0)} יח'</span><span class="badge ${x.paid?'b-ok':'b-bad'}">${x.paid?'שולם':'לא שולם'}</span><span class="sp"></span><b class="nw">${nis(K.rev[c.id])}</b></summary>
+  <div class="mute">${esc(c.phone)}${c.address?` · ${esc(c.address)}`:' · איסוף'}${c.note?` · ${esc(c.note)}`:''}</div>${mergedList(K.per[c.id])}<div class="row"><button data-act="x-paid" data-id="${esc(c.xid)}">${x.paid?'סמן כלא שולם':'סמן שולם'}</button><span class="sp"></span><button data-act="x-edit" data-id="${esc(c.xid)}">עריכה</button></div></details>`}).join('')||'<p class="mute">אין הזמנות מזדמנות לשבוע הזה</p>'}`}
 function vWOrders(R){
   const K=R.K,W=K.W;
   return wnav('הזמנות')+`<p class="mute" style="margin:0 0 10px">לחיצה על לקוח פותחת את הפירוט. המשבצות הגמישות מתחלקות לבד.</p>`+S.wk.customers.filter(c=>c.active!==false).map(c=>{const sk=(W.skip||{})[c.id];
     if(sk)return `<div class="crow cancel"><b>${esc(c.name)}</b><span class="badge">לא מזמין</span><span class="sp"></span><button data-act="wk-edit" data-id="${esc(c.id)}">שינוי</button></div>`;
     const P=K.per[c.id],fl=K.flex.filter(f=>f.c===c),adj=(W.adj||{})[c.id]||[],n=P.items.reduce((a,i)=>a+i.q,0),man=fl.some(f=>f.manual);
     return `<details class="crow"><summary><b>${esc(c.name)}</b><span class="mute">${n} יח'</span>${man?'<span class="badge b-gold">ידני</span>':''}${adj.length?'<span class="badge b-gold">+תוספת</span>':''}${((W.rem||{})[c.id]||[]).length?'<span class="badge b-bad">−הורדה</span>':''}<span class="sp"></span><b class="nw">${nis(K.rev[c.id])}</b></summary>
-    ${mergedList(P)}<div class="row"><span class="mute">${fl.length?`${fl.length} משבצות גמישות`:''}</span><span class="sp"></span><button data-act="wk-edit" data-id="${esc(c.id)}">שינוי לשבוע הזה</button></div></details>`}).join('');
+    ${mergedList(P)}<div class="row"><span class="mute">${fl.length?`${fl.length} משבצות גמישות`:''}</span><span class="sp"></span><button data-act="wk-edit" data-id="${esc(c.id)}">שינוי לשבוע הזה</button></div></details>`}).join('')+casualCard(K);
 }
 function vWProd(R){
   const W=wkRec(wkDate),DN=W.done||{};
@@ -811,6 +848,9 @@ function vWBilling(){
   ${rows.map(r=>{const k=wkMonth+'|'+r.c.id,ph=r.c.phone||r.c.cphone;return `<tr><td>${esc(r.c.name)}${r.fm?' <span class="mute">(חודשי)</span>':''}${+r.c.debt?`<br><span class="${+r.c.debt>0?'red':'ok'}" style="font-size:13px">${pastTxt(+r.c.debt)}</span>`:''}</td>${r.v.map((x,i)=>`<td class="n">${x==null?'—':r.fm?(r.adj[i]?'+'+nis(r.adj[i]):'✓'):nis(x)}</td>`).join('')}<td class="n"><b>${nis(r.t)}</b></td>
   <td class="nw"><button class="${paid[k]?'':'dark'}" style="min-height:36px" data-act="bill-paid" data-id="${esc(r.c.id)}">${paid[k]?'שולם ✓':'סמן שולם'}</button> ${ph?`<a class="l" href="https://wa.me/${tel(ph)}?text=${encodeURIComponent(billText(r.c,wkMonth,fr,r.v,r.t))}" target="_blank" rel="noopener">שלח חשבון</a>`:''}</td></tr>`}).join('')}
   <tr class="tot"><td>סה"כ</td>${fr.map((d,i)=>`<td class="n">${nis(rows.reduce((a,r)=>a+(r.v[i]||0),0))}</td>`).join('')}<td class="n">${nis(tot)}</td><td class="red nw">פתוח ${nis(open)}</td></tr></tbody></table></div></div>
+  ${(()=>{const xs=fridays(wkMonth).flatMap(d=>{const K=weekCalc(d);return K.custs.filter(c=>c.casual).map(c=>({d,c,v:K.rev[c.id],paid:!!((K.W.casual||{})[c.xid]||{}).paid}))});if(!xs.length)return '';
+    const t=xs.reduce((a,x)=>a+x.v,0),op=xs.filter(x=>!x.paid).reduce((a,x)=>a+x.v,0);
+    return `<div class="card"><h3>הזמנות מזדמנות · ${nis(t)}${op?` · <span class="red">לא שולם ${nis(op)}</span>`:''}</h3><div class="ilist" style="grid-template-columns:auto minmax(0,1fr) auto">${xs.map(x=>`<b class="gold nw">${esc(fdS(x.d))}</b><span>${esc(x.c.name)}</span><span class="${x.paid?'ok':'red'} nw">${nis(x.v)}</span>`).join('')}</div></div>`})()}
   ${(()=>{const d=S.wk.customers.reduce((a,c)=>a+Math.max(0,+c.debt||0),0),cr=S.wk.customers.reduce((a,c)=>a+Math.max(0,-(+c.debt||0)),0);return (d>0?`<p class="red"><b>חובות עבר פתוחים: ${nis(d)}</b> <span class="mute">(מעבר לחשבון החודשי. מעדכנים בתיק הלקוח)</span></p>`:'')+(cr>0?`<p class="ok"><b>יתרות זכות של לקוחות: ${nis(cr)}</b> <span class="mute">(שולם מראש, יורד מהחשבון)</span></p>`:'')})()}
   <p class="mute">"שלח חשבון" פותח וואטסאפ עם פירוט לפי שבועות. צריך מספר טלפון בתיק הלקוח.</p>`;
 }
@@ -1076,6 +1116,7 @@ function monthNet(ym){
   const per=rows.map(r=>{const cg=Ks.reduce((a,K)=>a+(K.custs.includes(r.c)?custCogs(K,r.c):0),0);return {c:r.c,rev:r.t,cogs:cg}});
   let units=0,known=0;const miss={};
   let est=0;for(const K of Ks)for(const pid in K.tot){const p=prod(pid);if(!p)continue;units+=K.tot[pid];if(hasRecipe(p))known+=K.tot[pid];else if(+p.estCost>0){known+=K.tot[pid];est+=K.tot[pid]}else miss[p.name]=(miss[p.name]||0)+K.tot[pid]}
+  for(const K of Ks)for(const c of K.custs.filter(c=>c.casual))per.push({c,rev:K.rev[c.id],cogs:custCogs(K,c)});
   const rev=per.reduce((a,x)=>a+x.rev,0),cogs=per.reduce((a,x)=>a+x.cogs,0);
   const gen=buysOf(ym).reduce((a,b)=>a+b.items.filter(it=>!it.m).reduce((s,it)=>s+lineAmt(it),0),0);
   const fixed=(S.wk.fixed||[]).reduce((a,x)=>a+(+x.amount||0),0);
@@ -1096,7 +1137,7 @@ function netCard(ym){
 
 let tab='dash';
 const PT=[['dash','סיכום'],['orders','הזמנות'],['prod','ייצור וחומרי גלם'],['kitchen',"צ'ק ליסט מטבח"],['delivery','משלוחים'],['setup','הגדרות']];
-const WT=[['w-dash','השבוע'],['w-prod','ייצור'],['w-orders','הזמנות'],['w-delivery','משלוחים'],['w-buys','מלאי'],['w-billing','כספים'],['w-customers','לקוחות'],['w-setup','הגדרות']];
+const WT=[['w-dash','השבוע'],['w-prod','ייצור'],['w-orders','הזמנות'],['w-delivery','משלוחים'],['w-fridge','עודף במקרר'],['w-buys','מלאי'],['w-billing','כספים'],['w-customers','לקוחות'],['w-setup','הגדרות']];
 const isWk=()=>tab.startsWith('w-');
 function refreshKpis(){if(isWk())wkpis(wcalc(wkDate));else kpis(calc())}
 function render(){
@@ -1110,7 +1151,7 @@ function render(){
   document.querySelectorAll('#modes a').forEach(a=>a.classList.toggle('on',(a.dataset.mode==='w')===wk));
   $('#tabs').innerHTML=(wk?WT:PT).map(([k,l])=>`<a href="#${k}" class="${k===t?'on':''}">${l}</a>`).join('');
   const y=scrollY;
-  if(wk){const R=wcalc(wkDate);wkpis(R);$('#main').innerHTML=({'w-dash':vWDash,'w-orders':vWOrders,'w-prod':vWProd,'w-delivery':vWDelivery,'w-billing':vWBilling,'w-buys':vWBuys,'w-customers':vWCustomers,'w-setup':vWSetup})[t](R)}
+  if(wk){const R=wcalc(wkDate);wkpis(R);$('#main').innerHTML=({'w-dash':vWDash,'w-orders':vWOrders,'w-prod':vWProd,'w-delivery':vWDelivery,'w-billing':vWBilling,'w-buys':vWBuys,'w-customers':vWCustomers,'w-setup':vWSetup,'w-fridge':vWFridge})[t](R)}
   else{const R=calc();kpis(R);$('#main').innerHTML=({dash:vDash,orders:vOrders,prod:vProd,kitchen:vKitchen,delivery:vDelivery,setup:vSetup})[t](R);if(t==='orders')listOrders()}
   scrollTo(0,y);
 }
@@ -1194,6 +1235,12 @@ document.addEventListener('input',e=>{
   if(t.dataset.di){D.items[+t.dataset.di][t.dataset.df]=t.dataset.df==='q'?+t.value:t.value;$('#dtot').innerHTML=dtot();return}
   if(t.dataset.pq){const [i,j]=t.dataset.pq.split('.'),p=S.wk.products[+i],b=+p.batch||1,mt=find('materials',p.mats[+j].m);p.mats[+j].q=Math.round((+t.value||0)/b/(mt?wf(mt):1)*1e6)/1e6;mark(false);refreshKpis();liveCosts();return}
   if(t.dataset.pb)return;
+  if(t.dataset.x&&X){X[t.dataset.x]=t.dataset.x==='disc'?(+t.value||0):t.value;
+    if(t.dataset.x==='name'){const b=casualBook()[t.value];if(b){if(!X.phone){X.phone=b.phone;const e=$('[data-x=phone]');if(e)e.value=b.phone}if(!X.address){X.address=b.address;const e=$('[data-x=address]');if(e)e.value=b.address}}}
+    if(t.dataset.x==='disc'){const e=$('#xtot');if(e)e.innerHTML=casualTot(X.items.reduce((a,it)=>a+(+it.q||0)*(+(prod(it.p)||{}).price||0),0))}return}
+  if(t.dataset.xq&&X){const v=Math.max(0,Math.round(+t.value||0));X.items=X.items.filter(it=>it.p!==t.dataset.xq);if(v)X.items.push({p:t.dataset.xq,q:v});
+    const e=$('#xtot');if(e)e.innerHTML=casualTot(X.items.reduce((a,it)=>a+(+it.q||0)*(+(prod(it.p)||{}).price||0),0));return}
+  if('xpaid' in t.dataset&&X){X.paid=t.checked;return}
   if(t.dataset.k){setPath(t.dataset.k,t.dataset.num?+t.value:t.value);mark(false);refreshKpis();liveCosts();return}
   if('c' in t.dataset&&C){C[t.dataset.c]=t.value;return}
   if(t.dataset.cl){const [i,f]=t.dataset.cl.split('.');C.lines[+i][f]=f==='q'?+t.value:t.value;return}
@@ -1305,6 +1352,12 @@ document.addEventListener('click',async e=>{
   else if(a==='deliver-week'){deliverWeek(1);render();mark(true);toast('המשלוחים הורדו מהמקרר')}
   else if(a==='undeliver-week'){deliverWeek(-1);render();mark(true)}
   else if(a==='unuse-week'){useWeek(-1);render();mark(true)}
+  else if(a==='x-new')openCasual();
+  else if(a==='x-edit')openCasual(b.dataset.id);
+  else if(a==='x-save'){if(!X.name.trim()){toast('כתבו שם');return}if(!X.items.length){toast('לא נבחרו מוצרים');return}
+    const W=wkRecW(wkDate),x={...X};delete x.isNew;W.casual[x.id]=x;$('#ov').classList.remove('on');X=null;render();mark(true);toast('ההזמנה המזדמנת נשמרה')}
+  else if(a==='x-del'){if(b.dataset.sure){delete wkRecW(wkDate).casual[X.id];$('#ov').classList.remove('on');X=null;render();mark(true);toast('ההזמנה נמחקה')}else{b.dataset.sure=1;b.textContent='בטוח? לחצו שוב'}}
+  else if(a==='x-paid'){const x=wkRecW(wkDate).casual[b.dataset.id];if(x){x.paid=!x.paid;render();mark(true)}}
   else if(a==='wa-add'){WD.adj.push({p:S.wk.products[0]?.id||'',q:1});drawWeek()}
   else if(a==='wa-rm'){WD.adj.splice(i,1);drawWeek()}
   else if(a==='wr-add'){const m=merged(weekCalc(wkDate).per[WD.cid]||{items:[]});WD.rem.push({p:Object.keys(m)[0]||S.wk.products[0]?.id||'',q:1});drawWeek()}
