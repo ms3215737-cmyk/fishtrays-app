@@ -572,7 +572,7 @@ const prod=id=>S.wk.products.find(p=>p.id===id);
 const cust=id=>S.wk.customers.find(c=>c.id===id);
 const price=(c,pid)=>{const v=c.prices&&c.prices[pid];return v!=null&&v!==''?+v:+((prod(pid)||{}).price)||0};
 const wkRec=d=>S.wk.weeks[d]||{};
-const wkRecW=d=>{const w=S.wk.weeks[d]??={};for(const k of ['skip','adj','picks','done','deliv'])w[k]??={};return w};
+const wkRecW=d=>{const w=S.wk.weeks[d]??={};for(const k of ['skip','adj','picks','done','deliv','rem'])w[k]??={};return w};
 const friTime=d=>{const [hh,mm]=(S.wk.time||'08:00').split(':');const t=pd(d);t.setHours(+hh||0,+mm||0);return t.getTime()};
 const lineTxt=l=>l.t==='p'?`${l.q}× ${(prod(l.p)||{}).name||'?'}`:`${l.q} ${l.label||'גמיש'}`;
 
@@ -595,6 +595,7 @@ function weekCalc(date){
       al.forEach((p,ix)=>{const k=[cnt[p]||0,tot[p]||0,ix];if(!bk||k[0]<bk[0]||(k[0]===bk[0]&&(k[1]<bk[1]||(k[1]===bk[1]&&k[2]<bk[2])))){bk=k;best=p}});
       f.alloc[best]=(f.alloc[best]||0)+1;tot[best]=(tot[best]||0)+1;cnt[best]=(cnt[best]||0)+1}
     for(const k in f.alloc)per[f.c.id].items.push({p:k,q:f.alloc[k],lab:f.l.label})}
+  for(const c of custs)for(const r of (W.rem||{})[c.id]||[]){const q=Math.min(+r.q||0,per[c.id].cnt[r.p]||0);if(q>0)add(c,r.p,-q,'הורדה')}
   const extra={},make={};
   const fg={},need={};for(const p of S.wk.products){if(+p.extra>0)extra[p.id]=+p.extra;fg[p.id]=+p.stock||0;need[p.id]=(tot[p.id]||0)+(extra[p.id]||0);const q=Math.max(0,need[p.id]-fg[p.id]);if(q)make[p.id]=q}
   const grps={};for(const p of S.wk.products){const g=(p.grp||'').trim();if(g)(grps[g]??=[]).push(p)}
@@ -605,11 +606,11 @@ function weekCalc(date){
   const rev={};let revT=0;
   const adjRev={},nFri=fridays(date.slice(0,7)).length||4;
   for(const c of custs){const fm=+c.flatMonth>0,fw=!fm&&+c.flat>0;let a=0,s=0;
-    for(const it of per[c.id].items){const v=price(c,it.p)*it.q;if(it.lab==='תוספת השבוע')a+=v;else if(!fm&&!fw)s+=v}
+    for(const it of per[c.id].items){const v=price(c,it.p)*it.q;if(it.lab==='תוספת השבוע'||it.lab==='הורדה')a+=v;else if(!fm&&!fw)s+=v}
     s+=a+(fm?+c.flatMonth/nFri:fw?+c.flat:0);adjRev[c.id]=a;rev[c.id]=s;revT+=s}
   return {date,custs,per,tot,extra,make,flex,rev,revT,W,adjRev,fg};
 }
-const merged=P=>{const m={};for(const it of P.items)m[it.p]=(m[it.p]||0)+it.q;return m};
+const merged=P=>{const m={};for(const it of P.items)m[it.p]=(m[it.p]||0)+it.q;for(const k in m)if(m[k]<=0)delete m[k];return m};
 const mergedList=P=>{const m=merged(P),rows=[];for(const cat of S.wk.cats){const ps=S.wk.products.filter(p=>p.cat===cat&&m[p.id]);if(!ps.length)continue;rows.push({cat:`${cat} · ${ps.reduce((a,p)=>a+m[p.id],0)}`});for(const p of ps)rows.push({q:m[p.id],name:p.name})}return ilist(rows)};
 const mergedTxt=P=>{const m=merged(P);return S.wk.products.filter(p=>m[p.id]).map(p=>`${m[p.id]}× ${p.name}`).join(' · ')};
 
@@ -679,7 +680,7 @@ function vWOrders(R){
   return wnav('הזמנות')+`<p class="mute" style="margin:0 0 10px">לחיצה על לקוח פותחת את הפירוט. המשבצות הגמישות מתחלקות לבד.</p>`+S.wk.customers.filter(c=>c.active!==false).map(c=>{const sk=(W.skip||{})[c.id];
     if(sk)return `<div class="crow cancel"><b>${esc(c.name)}</b><span class="badge">לא מזמין</span><span class="sp"></span><button data-act="wk-edit" data-id="${esc(c.id)}">שינוי</button></div>`;
     const P=K.per[c.id],fl=K.flex.filter(f=>f.c===c),adj=(W.adj||{})[c.id]||[],n=P.items.reduce((a,i)=>a+i.q,0),man=fl.some(f=>f.manual);
-    return `<details class="crow"><summary><b>${esc(c.name)}</b><span class="mute">${n} יח'</span>${man?'<span class="badge b-gold">ידני</span>':''}${adj.length?'<span class="badge b-gold">+תוספת</span>':''}<span class="sp"></span><b class="nw">${nis(K.rev[c.id])}</b></summary>
+    return `<details class="crow"><summary><b>${esc(c.name)}</b><span class="mute">${n} יח'</span>${man?'<span class="badge b-gold">ידני</span>':''}${adj.length?'<span class="badge b-gold">+תוספת</span>':''}${((W.rem||{})[c.id]||[]).length?'<span class="badge b-bad">−הורדה</span>':''}<span class="sp"></span><b class="nw">${nis(K.rev[c.id])}</b></summary>
     ${mergedList(P)}<div class="row"><span class="mute">${fl.length?`${fl.length} משבצות גמישות`:''}</span><span class="sp"></span><button data-act="wk-edit" data-id="${esc(c.id)}">שינוי לשבוע הזה</button></div></details>`}).join('');
 }
 function vWProd(R){
@@ -717,24 +718,40 @@ function billRows(ym){
     let t=v.reduce((a,x)=>a+(x||0),0);if(+c.flatMonth>0)t=v.some(x=>x!=null)?+c.flatMonth+Ks.reduce((a,K)=>a+(K.adjRev[c.id]||0),0):0;
     return {c,v,t,fm:+c.flatMonth>0,adj:Ks.map(K=>K.adjRev[c.id]||0)}}).filter(r=>r.t>0||r.c.active!==false)};
 }
-function billText(c,ym,fr,v,t){return `${c.name} · חשבון ${moName(ym)}\n`+(+c.flatMonth>0?`מחיר חודשי קבוע: ${nis(c.flatMonth)}`:fr.map((d,i)=>`שישי ${fdS(d)}: ${v[i]==null?'לא הוזמן':nis(v[i])}`).join('\n'))+`\nסה"כ לתשלום: ${nis(t)}\nprimêro · תודה!`}
+function billText(c,ym,fr,v,t){const db=+c.debt||0;return `${c.name} · חשבון ${moName(ym)}\n`+(+c.flatMonth>0?`מחיר חודשי קבוע: ${nis(c.flatMonth)}`:fr.map((d,i)=>`שישי ${fdS(d)}: ${v[i]==null?'לא הוזמן':nis(v[i])}`).join('\n'))+`\nסה"כ החודש: ${nis(t)}`+(db>0?`\nחוב מתקופה קודמת: ${nis(db)}\nסה"כ לתשלום: ${nis(t+db)}`:'')+`\nprimêro · תודה!`}
 function vWBilling(){
   const {fr,today,rows}=billRows(wkMonth),paid=S.wk.paid||{};
   const tot=rows.reduce((a,r)=>a+r.t,0),open=rows.filter(r=>!paid[wkMonth+'|'+r.c.id]).reduce((a,r)=>a+r.t,0);
   return `<div class="wknav"><button data-act="mo-prev" aria-label="חודש קודם">→</button><h2>כספים <em>${esc(moName(wkMonth))}</em></h2><button data-act="mo-next" aria-label="חודש הבא">←</button></div>
   ${netCard(wkMonth)}${finCard(wkMonth)}<div class="sub" style="margin-top:20px">חיוב לקוחות לפי שבועות</div><p class="mute">לפי ההזמנות הקבועות והשינויים בכל שבוע. שבועות שעוד לא הגיעו מסומנים כצפי.</p>
   <div class="card"><div class="scroll"><table><thead><tr><th>לקוח</th>${fr.map(d=>`<th class="n">${fdS(d)}${d>today?'<br><span class="mute">צפי</span>':''}</th>`).join('')}<th class="n">סה"כ</th><th>תשלום</th></tr></thead><tbody>
-  ${rows.map(r=>{const k=wkMonth+'|'+r.c.id,ph=r.c.phone||r.c.cphone;return `<tr><td>${esc(r.c.name)}${r.fm?' <span class="mute">(חודשי)</span>':''}</td>${r.v.map((x,i)=>`<td class="n">${x==null?'—':r.fm?(r.adj[i]?'+'+nis(r.adj[i]):'✓'):nis(x)}</td>`).join('')}<td class="n"><b>${nis(r.t)}</b></td>
+  ${rows.map(r=>{const k=wkMonth+'|'+r.c.id,ph=r.c.phone||r.c.cphone;return `<tr><td>${esc(r.c.name)}${r.fm?' <span class="mute">(חודשי)</span>':''}${+r.c.debt>0?`<br><span class="red" style="font-size:13px">חוב עבר ${nis(r.c.debt)}</span>`:''}</td>${r.v.map((x,i)=>`<td class="n">${x==null?'—':r.fm?(r.adj[i]?'+'+nis(r.adj[i]):'✓'):nis(x)}</td>`).join('')}<td class="n"><b>${nis(r.t)}</b></td>
   <td class="nw"><button class="${paid[k]?'':'dark'}" style="min-height:36px" data-act="bill-paid" data-id="${esc(r.c.id)}">${paid[k]?'שולם ✓':'סמן שולם'}</button> ${ph?`<a class="l" href="https://wa.me/${tel(ph)}?text=${encodeURIComponent(billText(r.c,wkMonth,fr,r.v,r.t))}" target="_blank" rel="noopener">שלח חשבון</a>`:''}</td></tr>`}).join('')}
   <tr class="tot"><td>סה"כ</td>${fr.map((d,i)=>`<td class="n">${nis(rows.reduce((a,r)=>a+(r.v[i]||0),0))}</td>`).join('')}<td class="n">${nis(tot)}</td><td class="red nw">פתוח ${nis(open)}</td></tr></tbody></table></div></div>
+  ${(()=>{const d=S.wk.customers.reduce((a,c)=>a+(+c.debt||0),0);return d>0?`<p class="red"><b>חובות עבר פתוחים: ${nis(d)}</b> <span class="mute">(מעבר לחשבון החודשי. מעדכנים בתיק הלקוח)</span></p>`:''})()}
   <p class="mute">"שלח חשבון" פותח וואטסאפ עם פירוט לפי שבועות. צריך מספר טלפון בתיק הלקוח.</p>`;
 }
+function debtNote(c){return c.debtUntil?`כל מה שלפני שישי ${fdS(c.debtUntil)}. משבוע זה והלאה החשבון מחושב מההזמנות.`:'סכום שהלקוח חייב מלפני השבוע הנוכחי'}
+function custBalance(c,wc){
+  if(!c.debtUntil)return null;
+  const today=ymd(new Date()),paid=S.wk.paid||{};let weeks=0;
+  for(let d=c.debtUntil;d<=today;d=addDays(d,7)){if(paid[d.slice(0,7)+'|'+c.id])continue;const K=wc(d);if(K.custs.includes(c))weeks+=K.rev[c.id]||0}
+  return {debt:+c.debt||0,weeks,total:(+c.debt||0)+weeks};
+}
+function custWeeks(c,wc){
+  const cur=nextFri(),ds=[];for(let i=1;i<=8;i++)ds.push(addDays(cur,-7*i));
+  return `<details style="margin-top:8px"><summary class="gold">שבועות קודמים · עריכה רטרואקטיבית</summary>${ds.map(d=>{const K=wc(d),on=K.custs.includes(c),W=K.W,
+    ch=((W.adj||{})[c.id]||[]).length||((W.rem||{})[c.id]||[]).length;
+    return `<div class="mr" style="grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center"><b class="gold nw">${esc(fdS(d))}</b><span class="mute">${on?`${K.per[c.id].items.reduce((a,i)=>a+i.q,0)} יח'${ch?' · שונה':''}`:'לא הזמין'}</span><b class="nw">${on?nis(K.rev[c.id]):'—'}</b><button style="min-height:36px" data-act="cust-week" data-id="${esc(c.id)}" data-d="${esc(d)}">עריכה</button></div>`}).join('')}</details>`;
+}
 function vWCustomers(){
+  const _wc={},wc=d=>_wc[d]??=weekCalc(d);
   return `<h2>תיקי <em>לקוחות</em></h2><button class="pri" data-act="cust-new">+ לקוח חדש</button><div class="grid2" style="margin-top:12px">`+
   S.wk.customers.map(c=>{const sp=Object.keys(c.prices||{}).filter(k=>c.prices[k]!==''&&c.prices[k]!=null).length;
     return `<div class="card ${c.active===false?'ticket cancel':''}"><div class="row"><h3>${esc(c.name)}</h3><span class="sp"></span>${c.active===false?'<span class="badge">לא פעיל</span>':''}<button data-act="cust-price" data-id="${esc(c.id)}">מחירים</button><button data-act="cust-edit" data-id="${esc(c.id)}">עריכה</button></div>
     <div class="mute">${esc([c.phone,c.address,c.contact].filter(Boolean).join(' · ')||'חסרים טלפון וכתובת')}</div>
-    ${ilist(c.lines.map(l=>l.t==='p'?{q:l.q,name:(prod(l.p)||{}).name||'?'}:{q:l.q,name:(l.label||'גמיש')+' (גמיש)'}))}${+c.flatMonth>0?`<div class="calc">מחיר חודשי קבוע ₪${esc(c.flatMonth)}</div>`:+c.flat>0?`<div class="calc">מחיר שבועי קבוע ₪${esc(c.flat)}${sp?' (מחירים מיוחדים חלים רק על תוספות)':''}</div>`:''}${sp?`<div class="calc">מחירים מיוחדים: ${esc(Object.keys(c.prices).filter(k=>prod(k)&&c.prices[k]!==''&&c.prices[k]!=null).map(k=>`${prod(k).name} ₪${c.prices[k]}`).join(' · '))}</div>`:''}</div>`}).join('')+`</div>`;
+    ${ilist(c.lines.map(l=>l.t==='p'?{q:l.q,name:(prod(l.p)||{}).name||'?'}:{q:l.q,name:(l.label||'גמיש')+' (גמיש)'}))}${+c.flatMonth>0?`<div class="calc">מחיר חודשי קבוע ₪${esc(c.flatMonth)}</div>`:+c.flat>0?`<div class="calc">מחיר שבועי קבוע ₪${esc(c.flat)}${sp?' (מחירים מיוחדים חלים רק על תוספות)':''}</div>`:''}${sp?`<div class="calc">מחירים מיוחדים: ${esc(Object.keys(c.prices).filter(k=>prod(k)&&c.prices[k]!==''&&c.prices[k]!=null).map(k=>`${prod(k).name} ₪${c.prices[k]}`).join(' · '))}</div>`:''}${(()=>{const B=custBalance(c,wc);if(!B)return '';
+      return `<div class="calc"><b class="${B.total>0?'red':''}">יתרה לתשלום ${nis(B.total)}</b> · חוב עבר ${nis(B.debt)} + שבועות מ-${esc(fdS(c.debtUntil))} שלא שולמו ${nis(B.weeks)}</div>${B.debt>0?`<div class="row"><span class="sp"></span><button style="min-height:36px" data-act="cust-debtpaid" data-id="${esc(c.id)}">החוב הקודם שולם</button></div>`:''}`})()}${c.active!==false?custWeeks(c,wc):''}</div>`}).join('')+`</div>`;
 }
 const prodCard=([p,i])=>`<div class="card"><div class="fg">
     <label class="f">שם<input data-k="wk.products.${i}.name" value="${esc(p.name)}"></label>
@@ -777,7 +794,7 @@ function drawCust(){
   const allowBox=(l,li)=>S.wk.cats.map(cat=>{const ps=S.wk.products.filter(p=>p.cat===cat);if(!ps.length)return '';
     return `<div class="mute" style="margin-top:6px">${esc(cat)} <button style="min-height:30px;padding:2px 8px" data-act="cl-cat" data-i="${li}" data-cat="${esc(cat)}">הכל</button></div><div class="allow">${ps.map(p=>`<label><input type="checkbox" data-cla="${li}" value="${esc(p.id)}" ${l.allow.includes(p.id)?'checked':''}>${esc(p.name)}</label>`).join('')}</div>`}).join('');
   $('#sheet').innerHTML=`<div class="row"><h2 style="margin:0">${C.isNew?'לקוח <em>חדש</em>':'תיק <em>לקוח</em>'}</h2><span class="sp"></span><button data-act="close" aria-label="סגור">✕</button></div>
-  <div class="fg" style="margin-top:14px"><label class="f">מחיר שבועי קבוע ₪ (ריק = לפי מוצרים)<input type="text" data-num="1" inputmode="decimal" data-cflat value="${+C.flat>0?esc(C.flat):''}" placeholder="—"></label><label class="f">או מחיר חודשי קבוע ₪<input type="text" data-num="1" inputmode="decimal" data-cflatm value="${+C.flatMonth>0?esc(C.flatMonth):''}" placeholder="—"></label>${f('name','שם הלקוח')}${f('phone','טלפון','tel')}${f('address','כתובת למשלוח')}${f('contact','איש קשר')}${f('cphone','טלפון איש קשר','tel')}${f('note','הערות')}</div>
+  <div class="fg" style="margin-top:14px"><label class="f">מחיר שבועי קבוע ₪ (ריק = לפי מוצרים)<input type="text" data-num="1" inputmode="decimal" data-cflat value="${+C.flat>0?esc(C.flat):''}" placeholder="—"></label><label class="f">או מחיר חודשי קבוע ₪<input type="text" data-num="1" inputmode="decimal" data-cflatm value="${+C.flatMonth>0?esc(C.flatMonth):''}" placeholder="—"></label><label class="f">חוב עבר עד השבוע, לא כולל ₪<input type="text" data-num="1" inputmode="decimal" data-cdebt value="${+C.debt>0?esc(C.debt):''}" placeholder="0"><span class="mute" id="cdebtn" style="font-weight:400;font-size:13px">${esc(debtNote(C))}</span></label>${f('name','שם הלקוח')}${f('phone','טלפון','tel')}${f('address','כתובת למשלוח')}${f('contact','איש קשר')}${f('cphone','טלפון איש קשר','tel')}${f('note','הערות')}</div>
   <label class="row" style="margin-top:10px"><input type="checkbox" data-cact style="width:22px;min-height:22px;accent-color:#B94045" ${C.active!==false?'checked':''}> לקוח פעיל (מקבל כל שישי)</label>
   <div class="sub" style="margin-top:18px">הזמנה קבועה לכל שבוע</div>
   ${C.lines.map((l,li)=>l.t==='p'
@@ -798,12 +815,13 @@ let WD=null;
 function openWeek(cid){
   const c=cust(cid),K=weekCalc(wkDate),W=wkRec(wkDate);
   const flex={};c.lines.forEach((l,li)=>{if(l.t==='f'){const f=K.flex.find(x=>x.key===cid+'|'+li);flex[cid+'|'+li]=f?{...f.alloc}:{}}});
-  WD={cid,skip:!!(W.skip||{})[cid],adj:JSON.parse(JSON.stringify((W.adj||{})[cid]||[])),picks:flex,touched:{}};
+  WD={cid,skip:!!(W.skip||{})[cid],adj:JSON.parse(JSON.stringify((W.adj||{})[cid]||[])),rem:JSON.parse(JSON.stringify((W.rem||{})[cid]||[])),picks:flex,touched:{}};
   drawWeek();$('#ov').classList.add('on')}
 function wkLeft(key,l){const s=Object.values(WD.picks[key]||{}).reduce((a,x)=>a+(+x||0),0);return (+l.q||0)-s}
 function drawWeek(){
   const c=cust(WD.cid);
   $('#sheet').innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)} · <em>${esc(fdS(wkDate))}</em></h2><span class="sp"></span><button data-act="close" aria-label="סגור">✕</button></div>
+  ${wkDate<nextFri()?`<p class="calc">שבוע שעבר. שינוי כאן יעדכן את החשבון של ${esc(moName(wkDate.slice(0,7)))}.</p>`:''}
   <label class="row" style="margin-top:14px"><input type="checkbox" data-wsk style="width:22px;min-height:22px;accent-color:#B94045" ${WD.skip?'checked':''}> לא מזמין השבוע</label>
   ${c.lines.map((l,li)=>{if(l.t==='p')return `<div class="mute" style="margin-top:8px">קבוע: ${esc(lineTxt(l))}</div>`;const key=c.id+'|'+li,left=wkLeft(key,l);
     return `<div class="line"><div class="row"><b>${esc(l.q+' '+l.label)}</b>${l.note?`<span class="mute">${esc(l.note)}</span>`:''}<span class="sp"></span><span class="${left?'red':'gold'}" data-left="${esc(key)}">${left?`נשארו ${left}`:'✓ מלא'}</span></div>
@@ -811,6 +829,10 @@ function drawWeek(){
   <div class="sub" style="margin-top:16px">תוספת חד פעמית לשבוע הזה</div>
   ${WD.adj.map((a,i)=>`<div class="it"><select data-wa="${i}.p" aria-label="מוצר">${opts(S.wk.products,a.p,x=>x.id,x=>x.name)}</select><input type="text" data-num="1" inputmode="numeric" data-wa="${i}.q" value="${esc(a.q)}" aria-label="כמות"><button class="x" data-act="wa-rm" data-i="${i}">✕</button></div>`).join('')}
   <button data-act="wa-add">+ תוספת</button>
+  <div class="sub" style="margin-top:16px">הורדה מההזמנה בשבוע הזה</div>
+  <p class="mute" style="margin:0 0 6px">פריטים שהלקוח הוריד או החזיר. הם יורדים מהכמות ומהחשבון של השבוע הזה בלבד.</p>
+  ${WD.rem.map((a,i)=>`<div class="it"><select data-wrm="${i}.p" aria-label="מוצר">${opts(S.wk.products,a.p,x=>x.id,x=>x.name)}</select><input type="text" data-num="1" inputmode="numeric" data-wrm="${i}.q" value="${esc(a.q)}" aria-label="כמות"><button class="x" data-act="wr-rm" data-i="${i}">✕</button></div>`).join('')}
+  <button data-act="wr-add">− הורדה</button>
   <div class="row" style="margin-top:16px"><button data-act="wk-auto">חזרה לחלוקה אוטומטית</button><span class="sp"></span><button class="pri" data-act="wk-save">שמור לשבוע הזה</button></div><p class="mute" id="werr"></p>`;
 }
 /* ===== purchases, stock, monthly finance ===== */
@@ -1098,6 +1120,8 @@ document.addEventListener('input',e=>{
     if(f==='m'){drawBuy();return}$('#btot').textContent=nis(buyTot(B));const u=[...document.querySelectorAll('[data-bu]')].find(x=>x.dataset.bu===i);if(u)u.textContent=buHint(it);
     const pi=[...document.querySelectorAll('[data-bl]')].find(x=>x.dataset.bl===i+'.price');if(pi&&it.m)pi.placeholder=autoAmt(it);return}
   if(t.dataset.wa){const [i,f]=t.dataset.wa.split('.');WD.adj[+i][f]=f==='q'?+t.value:t.value;return}
+  if(t.dataset.wrm){const [i,f]=t.dataset.wrm.split('.');WD.rem[+i][f]=f==='q'?+t.value:t.value;return}
+  if('cdebt' in t.dataset){const v=t.value===''?0:+t.value;if(v!==(+C.debt||0)){C.debt=v;C.debtUntil=nextFri();const n=$('#cdebtn');if(n)n.textContent=debtNote(C)}return}
 });
 document.addEventListener('change',e=>{
   const t=e.target;
@@ -1192,13 +1216,18 @@ document.addEventListener('click',async e=>{
   else if(a==='unuse-week'){useWeek(-1);render();mark(true)}
   else if(a==='wa-add'){WD.adj.push({p:S.wk.products[0]?.id||'',q:1});drawWeek()}
   else if(a==='wa-rm'){WD.adj.splice(i,1);drawWeek()}
+  else if(a==='wr-add'){const m=merged(weekCalc(wkDate).per[WD.cid]||{items:[]});WD.rem.push({p:Object.keys(m)[0]||S.wk.products[0]?.id||'',q:1});drawWeek()}
+  else if(a==='wr-rm'){WD.rem.splice(i,1);drawWeek()}
+  else if(a==='cust-week'){wkDate=b.dataset.d;wkMonth=wkDate.slice(0,7);openWeek(b.dataset.id)}
+  else if(a==='cust-debtpaid'){const c=cust(b.dataset.id);if(b.dataset.sure){c.debt=0;render();mark(true);toast('החוב הקודם סומן כשולם')}else{b.dataset.sure=1;b.textContent='בטוח? לחצו שוב'}}
   else if(a==='wk-auto'){const W=wkRecW(wkDate);for(const k in W.picks)if(k.startsWith(WD.cid+'|'))delete W.picks[k];$('#ov').classList.remove('on');WD=null;render();mark(true);toast('חזר לחלוקה אוטומטית')}
   else if(a==='wk-save'){const c=cust(WD.cid);
     for(const key in WD.touched){const l=c.lines[+key.split('|')[1]];if(wkLeft(key,l)!==0){$('#werr').textContent=`ב"${l.label}" צריך בדיוק ${l.q} יחידות`;return}}
     const W=wkRecW(wkDate);if(WD.skip)W.skip[WD.cid]=true;else delete W.skip[WD.cid];
     const ad=WD.adj.filter(x=>x.p&&+x.q>0);if(ad.length)W.adj[WD.cid]=ad;else delete W.adj[WD.cid];
+    const rd=WD.rem.filter(x=>x.p&&+x.q>0);if(rd.length)W.rem[WD.cid]=rd;else delete W.rem[WD.cid];
     for(const key in WD.touched){const m={};for(const p in WD.picks[key])if(+WD.picks[key][p])m[p]=+WD.picks[key][p];W.picks[key]=m}
-    $('#ov').classList.remove('on');WD=null;render();mark(true);toast('נשמר לשבוע הזה')}
+    $('#ov').classList.remove('on');WD=null;render();mark(true);toast(wkDate<nextFri()?'השבוע הקודם עודכן והחשבון חושב מחדש':'נשמר לשבוע הזה')}
   else if(a==='wk-deliv'){const W=wkRecW(wkDate);if(W.deliv[b.dataset.id])delete W.deliv[b.dataset.id];else W.deliv[b.dataset.id]=true;render();mark(true)}
   else if(a==='bill-paid'){const k=wkMonth+'|'+b.dataset.id;S.wk.paid??={};if(S.wk.paid[k])delete S.wk.paid[k];else S.wk.paid[k]=true;render();mark(true)}
   else if(a==='add-cat'){let n='קטגוריה חדשה',k=2;while(S.wk.cats.includes(n))n='קטגוריה חדשה '+k++;S.wk.cats.push(n);mark(false);render()}
