@@ -182,6 +182,10 @@ a.l{color:var(--gold);font-weight:700}
 .lerr{color:var(--red);min-height:1.4em;margin:0}
 .acct{display:flex;justify-content:flex-end;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin:-12px 0 6px}
 .acct button{background:none;border:1px solid var(--goldL);color:var(--soft);font:inherit;padding:3px 10px;cursor:pointer}
+.upd{position:fixed;inset-inline:12px;top:12px;z-index:15;background:#141414;color:#fff;border:1px solid var(--goldF);padding:10px 12px;display:none;align-items:center;gap:10px;box-shadow:0 6px 20px #0004}
+.upd.on{display:flex}.upd span{flex:1;font-weight:500}
+.upd a{background:var(--red);color:#fff;text-decoration:none;padding:8px 16px;font-weight:700}
+.upd button{background:none;border:0;color:#fff;font-size:18px;padding:4px 8px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -1220,6 +1224,24 @@ $('#lreset').addEventListener('click',async()=>{const m=$('#lmail').value.trim()
 $('#lout').addEventListener('click',()=>{if(dirty&&!confirm('יש שינויים שלא נשמרו. לצאת בכל זאת?'))return;FB.logout()});
 startSync();
 }
+</script>
+
+<div class="upd" id="upd"><span>יש גרסה חדשה של האפליקציה</span><a class="pri" id="updgo" href="https://github.com/ms3215737-cmyk/fishtrays-app/releases/download/standalone-apk/fishtrays-standalone.apk">עדכון</a><button type="button" id="updx" aria-label="סגירה">✕</button></div>
+<script src="build.js"></script>
+<script>
+(function(){
+  var mine=+(window.APP_BUILD||0);if(!mine)return;
+  function check(){
+    fetch('https://api.github.com/repos/ms3215737-cmyk/fishtrays-app/releases/tags/standalone-apk',{cache:'no-store'})
+      .then(function(r){return r.ok?r.json():null}).then(function(j){
+        var m=j&&/build=(\d+)/.exec(j.body||'');
+        if(m&&+m[1]>mine)document.getElementById('upd').classList.add('on');
+      }).catch(function(){});
+  }
+  document.getElementById('updx').onclick=function(){document.getElementById('upd').classList.remove('on')};
+  check();
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
+})();
 </script>
 </body>
 </html>

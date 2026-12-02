@@ -19,6 +19,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - name: Stamp build number
+        run: echo "window.APP_BUILD=${{ github.run_number }};" > app/src/main/assets/www/build.js
       - run: gradle :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
@@ -39,4 +41,4 @@ jobs:
         run: |
           cp app/build/outputs/apk/release/app-release.apk fishtrays-standalone.apk
           gh release delete standalone-apk --yes --cleanup-tag || true
-          gh release create standalone-apk fishtrays-standalone.apk --target standalone --title "הזמנות מגשי דגים - אפליקציה עצמאית" --notes "Built from ${{ github.sha }}"
+          gh release create standalone-apk fishtrays-standalone.apk --target standalone --title "הזמנות מגשי דגים - אפליקציה עצמאית" --notes "build=${{ github.run_number }} (${{ github.sha }})"
