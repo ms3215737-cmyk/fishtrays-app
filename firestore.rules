@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only these people can read or change the orders
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email.lower() in [
+          'EMAIL1@example.com',
+          'EMAIL2@example.com'
+        ];
+    }
+    match /app/{doc} {
+      allow read, write: if allowed();
+    }
+  }
+}
