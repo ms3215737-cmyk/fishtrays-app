@@ -187,6 +187,15 @@ a.l{color:var(--gold);font-weight:700}
 .upd a{background:var(--red);color:#fff;text-decoration:none;padding:8px 16px;font-weight:700}
 .upd button{background:none;border:0;color:#fff;font-size:18px;padding:4px 8px;cursor:pointer}
 .ok{color:#2f7a3d}
+.dhero{background:#141414;color:#fff;padding:16px;margin:16px 0 4px;border-bottom:3px double var(--goldF)}
+.dhero button{background:none;color:#fff;border:1px solid rgba(201,164,92,.5);min-height:40px}
+.dbar{height:6px;background:#3b3632;margin-top:10px}.dbar div{height:6px;background:#e0868a}
+.dtiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:900px){.dtiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.dtile{display:flex;flex-direction:column;gap:2px;background:var(--card);border:1px solid var(--goldL);border-top:4px solid;padding:10px 12px;min-height:88px;text-decoration:none;color:var(--ink)}
+.dtile b{font:700 36px/1 Karantina,sans-serif}.dtile span{font-size:14px}
+.dbtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.dbtns>*{min-height:52px;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:700}
 </style>
 </head>
 <body>
@@ -721,8 +730,8 @@ function wcalc(date){
 
 function wnav(title){return `<div class="wknav"><button data-act="wk-prev" aria-label="שבוע קודם">→</button><h2>${title} <em>${esc(fdD(wkDate))}</em></h2><button data-act="wk-next" aria-label="שבוע הבא">←</button>${wkDate!==nextFri()?'<button data-act="wk-today">השבוע</button>':''}</div>`}
 function wkpis(R){
-  const K=R.K,mo=fridays(wkDate.slice(0,7)).reduce((a,d)=>a+weekCalc(d).revT,0);
-  $('#kpis').innerHTML=[[K.custs.length,'לקוחות השבוע'],[R.units,'יחידות לייצור'],[hrs(R.totalMin),'שעות עבודה'],[nis(K.revT),'הכנסה השבוע'],[nis(mo),'צפי לחודש']]
+  const K=R.K,sp=surplus(K),su=Object.values(sp).reduce((a,v)=>a+v,0);
+  $('#kpis').innerHTML=[[K.custs.length,'לקוחות השבוע'],[R.units,'יחידות לייצור'],[hrs(R.totalMin),'שעות עבודה'],[su,'עודף במקרר'],[leadsDue().length,'לידים לטיפול']]
     .map(([v,l])=>`<div class="kpi"><b>${esc(v)}</b><span>${l}</span></div>`).join('');
 }
 function catTable(R){
@@ -744,22 +753,77 @@ function prodTable(R,editable){
       <td class="n"><b>${m||'✓'}</b></td></tr>`}).join('')}).join('');
   return {tot,html:`<div class="scroll"><table class="pt"><thead><tr><th>מוצר</th><th class="n">הזמנות</th><th class="n">עודף</th><th class="n">במקרר</th><th class="n">לייצר</th></tr></thead><tbody>${body}</tbody></table></div>`};
 }
+function unpaidCusts(){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);const ym=ymd(d).slice(0,7),{rows}=billRows(ym),paid=S.wk.paid||{};
+  return rows.filter(r=>r.t>0&&!paid[ym+'|'+r.c.id]).map(r=>r.c).concat(S.wk.customers.filter(c=>+c.debt>0))}
+function offerTxt(K,name){const sp=surplus(K),ids=Object.keys(sp).sort((a,b)=>sp[b]-sp[a]).slice(0,8);
+  return `${name?`שלום ${name}! `:'שלום! '}השבוע יש לנו מוכן וטרי לשישי ${fdS(wkDate)}:\n`+ids.map(k=>`• ${prod(k).name} · ₪${prod(k).price}`).join('\n')+`\nלהזמנה פשוט עונים להודעה 🙂\nprimêro · אומנות הטעם`}
+function promoList(K){
+  const inWeek=new Set(K.custs.map(c=>c.casual?'n:'+c.name:c.id)),book=casualBook(),out=[];
+  for(const n of Object.keys(book).reverse())if(!inWeek.has('n:'+n)&&book[n].phone)out.push({name:n,phone:book[n].phone,why:'הזמין פעם כמזדמן'});
+  for(const c of S.wk.customers)if((c.active===false||(K.W.skip||{})[c.id])&&(c.cphone||c.phone))out.push({name:c.name,phone:c.cphone||c.phone,why:c.active===false?'לקוח קבוע שהפסיק':'לא מזמין השבוע'});
+  return out.slice(0,6)}
 function vWDash(R){
-  const K=R.K,skipped=S.wk.customers.filter(c=>c.active!==false&&(K.W.skip||{})[c.id]);
+  const K=R.K,DN=K.W.done||{},td=R.tasks.length,dn=R.tasks.filter(k=>DN[k.key]).length,dv=K.custs.filter(c=>(K.W.deliv||{})[c.id]).length;
   const low=S.materials.filter(m=>(R.gmats[m.id]||0)>(+m.stock||0)||(+m.low>0&&(+m.stock||0)<=+m.low));
-  const noMats=S.wk.products.filter(p=>K.make[p.id]&&(p.mats||[]).length<2);
+  const noMats=S.wk.products.filter(p=>K.make[p.id]&&!hasRecipe(p)&&!(+p.estCost>0));
+  const sp=surplus(K),su=Object.values(sp).reduce((a,v)=>a+v,0),up=unpaidCusts(),ld=leadsDue(),pl=promoList(K);
+  const skipped=S.wk.customers.filter(c=>c.active!==false&&(K.W.skip||{})[c.id]);
+  const stage=dv?`נמסרו ${dv}/${K.custs.length}`:td&&dn===td?'הייצור הסתיים':`בייצור · ${dn}/${td}`;
+  const tile=(href,n,t,col)=>`<a class="dtile" href="${href}" style="border-top-color:${col}"><b style="color:${col}">${n}</b><span>${t}</span></a>`;
   const PT=prodTable(R,true);
-  const alerts=[low.length?`<li><a class="l" href="#w-buys">חסר במלאי: ${esc(low.slice(0,6).map(m=>m.name).join(', '))}${low.length>6?` ועוד ${low.length-6}`:''}</a></li>`:'',
-    noMats.length?`<li><a class="l" href="#w-setup">בלי מתכון: ${esc(noMats.slice(0,5).map(p=>p.name).join(', '))}${noMats.length>5?` ועוד ${noMats.length-5}`:''}</a></li>`:'',
-    skipped.length?`<li>לא מזמינים השבוע: ${esc(skipped.map(c=>c.name).join(', '))}</li>`:''].join('');
-  return wnav('שישי')+`<p class="mute" style="margin:0 0 10px">אספקה ב-${esc(S.wk.time)} · עודף ומקרר ניתנים לעריכה ישירות בטבלה</p>
-  ${alerts?`<ul class="alerts">${alerts}</ul>`:''}
-  <div class="grid2"><div class="card"><div class="row"><h3>מה לייצר</h3><span class="sp"></span><span class="badge b-red">${PT.tot} יח'</span><a class="btn" href="#w-prod">לצ'ק ליסט</a></div>${PT.html}</div>
-  <div>${(()=>{const cg=K.custs.reduce((a,c)=>a+custCogs(K,c),0),fx=(S.wk.fixed||[]).reduce((a,x)=>a+(+x.amount||0),0)/(fridays(wkDate.slice(0,7)).length||4);
-    return `<div class="card"><h3>כסף השבוע</h3><table><tbody><tr><td>הכנסה</td><td class="n">${nis(K.revT)}</td></tr><tr><td>− עלות הסחורה שנמסרת</td><td class="n">${nis(cg)}</td></tr><tr><td>− חלק מההוצאות הקבועות</td><td class="n">${nis(fx)}</td></tr><tr class="tot"><td>רווח נקי משוער</td><td class="n gold">${nis(K.revT-cg-fx)}</td></tr></tbody></table><p class="mute"><a class="l" href="#w-billing">לדוח החודשי המלא</a></p></div>`})()}
-  <div class="card"><h3>לקוחות (${K.custs.length})</h3>${K.custs.map(c=>`<div class="mini"><span>${esc(c.name)}</span><span class="mute">${K.per[c.id].items.reduce((a,i)=>a+i.q,0)} יח'</span><b>${nis(K.rev[c.id])}</b></div>`).join('')}</div>
+  return `<div class="dhero"><div class="row"><h2 style="margin:0;color:#fff">שישי <em style="color:#e0868a">${esc(fdS(wkDate))}</em></h2><span class="sp"></span><span style="color:#d9c08c;font-size:14px">${esc(stage)}</span></div>
+  <div class="dbar"><div style="width:${td?Math.round(dn/td*100):0}%"></div></div>
+  <div class="row" style="margin-top:8px"><button data-act="wk-prev" aria-label="שבוע קודם">→</button><span class="sp"></span><span style="color:#d9c08c;font-size:13px">אספקה ${esc(S.wk.time)}</span><span class="sp"></span>${wkDate!==nextFri()?'<button data-act="wk-today">השבוע</button>':''}<button data-act="wk-next" aria-label="שבוע הבא">←</button></div></div>
+  <h2>מה <em>דחוף</em></h2>
+  <div class="dtiles">${tile('#w-buys',low.length,'חומרי גלם חסרים','#B94045')}${tile('#w-billing',up.length,'לקוחות שעוד לא שילמו','#9c7633')}${tile('#w-fridge',su,'יחידות עודף במקרר','#2f7a3d')}${tile('#w-leads',ld.length,'לידים לטפל בהם היום','#141414')}</div>
+  ${noMats.length||skipped.length?`<ul class="alerts" style="margin-top:12px">${noMats.length?`<li><a class="l" href="#w-setup">בלי מתכון: ${esc(noMats.slice(0,5).map(p=>p.name).join(', '))}</a></li>`:''}${skipped.length?`<li>לא מזמינים השבוע: ${esc(skipped.map(c=>c.name).join(', '))}</li>`:''}</ul>`:''}
+  <h2>קידום <em>מכירות</em></h2>
+  <div class="grid2"><div class="card"><h3>למכור את העודף · ${su} יח'</h3>
+  ${su?`<div class="ilist">${Object.keys(sp).sort((a,b)=>sp[b]-sp[a]).slice(0,6).map(k=>`<b>${sp[k]}</b><span>${esc(prod(k).name)}</span>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><a class="btn pri" href="https://wa.me/?text=${encodeURIComponent(offerTxt(K))}" target="_blank" rel="noopener">שלח הצעה בוואטסאפ</a><button data-act="offer-copy">העתק הודעה</button></div>`:'<p class="mute">אין עודף כרגע. כל מה שבמקרר הוזמן.</p>'}</div>
+  <div class="card"><h3>למי לשלוח</h3>${pl.length?pl.map(x=>`<div class="mini" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(x.name)}</b> <span class="mute">· ${esc(x.why)}</span></span><a class="btn" style="min-height:36px" href="https://wa.me/${tel(x.phone)}?text=${encodeURIComponent(offerTxt(K,x.name))}" target="_blank" rel="noopener">וואטסאפ</a></div>`).join(''):'<p class="mute">כשיהיו לקוחות מזדמנים או לקוחות שלא מזמינים, הם יופיעו כאן.</p>'}
+  ${ld.length?`<p class="calc"><a class="l" href="#w-leads">${ld.length} לידים מחכים לשיחה ←</a></p>`:''}</div></div>
+  <div class="dbtns"><button class="pri" data-act="x-new">+ הזמנה מזדמנת</button><button class="dark" data-act="lead-new">+ ליד חדש</button><a class="btn" href="#w-prod">רשימת ייצור</a></div>
+  <div class="grid2" style="margin-top:16px"><div class="card"><div class="row"><h3>מה לייצר</h3><span class="sp"></span><span class="badge b-red">${PT.tot} יח'</span></div>${PT.html}</div>
+  <div><div class="card"><h3>לקוחות השבוע (${K.custs.length})</h3>${K.custs.map(c=>`<div class="mini" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(c.name)}${c.casual?' <span class="mute">· מזדמן</span>':''}</span><span class="mute">${K.per[c.id].items.reduce((a,i)=>a+i.q,0)} יח'</span></div>`).join('')}</div>
   ${R.runs.length?`<div class="card"><h3>עישון, כבישה ופילוט</h3>${runsCard(R)}</div>`:''}</div></div>`;
 }
+/* leads */
+const LST=['חדש','בשיחה','הצעה נשלחה','נסגר','לא רלוונטי'];
+const leadsAll=()=>S.wk.leads??=[];
+const leadsDue=()=>{const t=ymd(new Date());return leadsAll().filter(l=>l.status!=='נסגר'&&l.status!=='לא רלוונטי'&&(!l.next||l.next<=t))};
+let leadF='open',LD=null;
+function vWLeads(){
+  const t=ymd(new Date()),L=leadsAll(),open=L.filter(l=>l.status!=='נסגר'&&l.status!=='לא רלוונטי');
+  const show=(leadF==='open'?open:L.filter(l=>l.status===leadF)).slice().sort((a,b)=>(a.next||'0').localeCompare(b.next||'0'));
+  const pill=(k,lab,n)=>`<button class="${leadF===k?'dark':''}" style="min-height:36px" data-act="lead-f" data-f="${esc(k)}">${esc(lab)} · ${n}</button>`;
+  return `<div class="wknav"><h2>לידים <em>לקידום</em></h2></div><p class="mute" style="margin:0 0 10px">מקומות שאפשר להפוך ללקוחות קבועים. לכל ליד קובעים מתי לחזור אליו, והוא קופץ במסך הראשי ביום הזה.</p>
+  <div class="row" style="margin-bottom:10px"><button class="pri" data-act="lead-new">+ ליד חדש</button></div>
+  <div class="row" style="margin-bottom:12px;gap:6px">${pill('open','פתוחים',open.length)}${LST.map(x=>pill(x,x,L.filter(l=>l.status===x).length)).join('')}</div>
+  ${show.map(l=>{const od=l.next&&l.next<t,today=!l.next||l.next===t;return `<div class="card"><div class="row"><h3>${esc(l.name)}</h3><span class="badge ${l.status==='נסגר'?'b-ok':l.status==='לא רלוונטי'?'':'b-gold'}">${esc(l.status)}</span><span class="sp"></span>${l.status!=='נסגר'&&l.status!=='לא רלוונטי'?`<span class="${od?'red':today?'gold':'mute'}" style="font-weight:700">${l.next?(od?'באיחור · ':'')+'לחזור '+esc(fdS(l.next)):'לחזור היום'}</span>`:''}</div>
+    <div class="mute">${[l.contact,l.phone,l.area,l.source&&'מקור: '+l.source].filter(Boolean).map(esc).join(' · ')}</div>
+    ${l.want?`<div style="margin-top:4px">${esc(l.want)}</div>`:''}${(l.log||[]).length?`<div class="calc">${esc(fdS(l.log[l.log.length-1].d))}: ${esc(l.log[l.log.length-1].t)}</div>`:''}
+    <div class="row" style="margin-top:8px">${l.phone?`<a class="btn" href="https://wa.me/${tel(l.phone)}" target="_blank" rel="noopener">וואטסאפ</a><a class="btn" href="tel:${esc(l.phone)}">חיוג</a>`:''}<span class="sp"></span><button data-act="lead-edit" data-id="${esc(l.id)}">פתח</button></div></div>`}).join('')||'<div class="empty">אין לידים כאן. לוחצים "+ ליד חדש" כדי להוסיף.</div>'}`;
+}
+function openLead(id){const l=id&&leadsAll().find(x=>x.id===id);
+  LD=l?JSON.parse(JSON.stringify(l)):{id:uid(),name:'',contact:'',phone:'',area:'',source:'',want:'',status:'חדש',next:ymd(new Date()),log:[],isNew:true};
+  LD.note='';drawLead();$('#ov').classList.add('on')}
+function drawLead(){
+  const f=(k,l,t='text')=>`<label class="f">${l}<input type="${t}" data-ld="${k}" value="${esc(LD[k]||'')}"></label>`;
+  $('#sheet').innerHTML=`<div class="row"><h2 style="margin:0">${LD.isNew?'ליד <em>חדש</em>':'<em>'+esc(LD.name)+'</em>'}</h2><span class="sp"></span><button data-act="close" aria-label="סגור">✕</button></div>
+  <div class="fg" style="margin-top:12px">${f('name','שם המקום')}${f('contact','איש קשר')}${f('phone','טלפון','tel')}${f('area','אזור / כתובת')}${f('source','מאיפה הגיע (המלצה, פגשנו, פרסום)')}
+  <label class="f">סטטוס<select data-ld="status">${LST.map(x=>`<option ${LD.status===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="f">לחזור אליו בתאריך<input type="date" data-ld="next" value="${esc(LD.next||'')}"></label></div>
+  <label class="f" style="margin-top:8px">מה הם צריכים / מה הצענו<input data-ld="want" value="${esc(LD.want||'')}" placeholder="למשל: 20 סלטים לשבת, מחיר 26 ליחידה"></label>
+  <div class="sub" style="margin-top:14px">היסטוריית שיחות</div>
+  ${(LD.log||[]).slice().reverse().map(x=>`<div class="mini" style="grid-template-columns:auto minmax(0,1fr)"><b class="gold nw">${esc(fdS(x.d))}</b><span>${esc(x.t)}</span></div>`).join('')||'<p class="mute">עוד לא דיברנו</p>'}
+  <label class="f" style="margin-top:8px">תיעוד שיחה חדשה<input data-ld="note" placeholder="מה נאמר, מה הצעד הבא"></label>
+  <div class="row" style="margin-top:14px">${LD.isNew?'':'<button class="x" data-act="lead-del">מחק</button>'}${!LD.isNew&&LD.status!=='נסגר'?'<button data-act="lead-win">נסגר! הפוך ללקוח קבוע</button>':''}<span class="sp"></span><button class="pri" data-act="lead-save">שמור</button></div>`;
+}
+function saveLead(){const x={...LD};if(!x.name.trim()){toast('כתבו שם');return false}
+  if((x.note||'').trim())(x.log??=[]).push({d:ymd(new Date()),t:x.note.trim()});delete x.note;delete x.isNew;
+  const L=leadsAll(),i=L.findIndex(l=>l.id===x.id);if(i>=0)L[i]=x;else L.push(x);return x}
+
 function surplus(K){const o={};for(const p of S.wk.products){const v=(+p.stock||0)-(K.tot[p.id]||0);if(v>0)o[p.id]=v}return o}
 function vWFridge(R){
   const K=R.K,sp=surplus(K),ids=Object.keys(sp),u=ids.reduce((a,k)=>a+sp[k],0),val=ids.reduce((a,k)=>a+sp[k]*(+prod(k).price||0),0),cost=ids.reduce((a,k)=>a+sp[k]*unitCost(prod(k)),0);
@@ -1137,7 +1201,7 @@ function netCard(ym){
 
 let tab='dash';
 const PT=[['dash','סיכום'],['orders','הזמנות'],['prod','ייצור וחומרי גלם'],['kitchen',"צ'ק ליסט מטבח"],['delivery','משלוחים'],['setup','הגדרות']];
-const WT=[['w-dash','השבוע'],['w-prod','ייצור'],['w-orders','הזמנות'],['w-delivery','משלוחים'],['w-fridge','עודף במקרר'],['w-buys','מלאי'],['w-billing','כספים'],['w-customers','לקוחות'],['w-setup','הגדרות']];
+const WT=[['w-dash','השבוע'],['w-prod','ייצור'],['w-orders','הזמנות'],['w-delivery','משלוחים'],['w-fridge','עודף במקרר'],['w-buys','מלאי'],['w-billing','כספים'],['w-customers','לקוחות'],['w-leads','לידים'],['w-setup','הגדרות']];
 const isWk=()=>tab.startsWith('w-');
 function refreshKpis(){if(isWk())wkpis(wcalc(wkDate));else kpis(calc())}
 function render(){
@@ -1151,7 +1215,7 @@ function render(){
   document.querySelectorAll('#modes a').forEach(a=>a.classList.toggle('on',(a.dataset.mode==='w')===wk));
   $('#tabs').innerHTML=(wk?WT:PT).map(([k,l])=>`<a href="#${k}" class="${k===t?'on':''}">${l}</a>`).join('');
   const y=scrollY;
-  if(wk){const R=wcalc(wkDate);wkpis(R);$('#main').innerHTML=({'w-dash':vWDash,'w-orders':vWOrders,'w-prod':vWProd,'w-delivery':vWDelivery,'w-billing':vWBilling,'w-buys':vWBuys,'w-customers':vWCustomers,'w-setup':vWSetup,'w-fridge':vWFridge})[t](R)}
+  if(wk){const R=wcalc(wkDate);wkpis(R);$('#main').innerHTML=({'w-dash':vWDash,'w-orders':vWOrders,'w-prod':vWProd,'w-delivery':vWDelivery,'w-billing':vWBilling,'w-buys':vWBuys,'w-customers':vWCustomers,'w-setup':vWSetup,'w-fridge':vWFridge,'w-leads':vWLeads})[t](R)}
   else{const R=calc();kpis(R);$('#main').innerHTML=({dash:vDash,orders:vOrders,prod:vProd,kitchen:vKitchen,delivery:vDelivery,setup:vSetup})[t](R);if(t==='orders')listOrders()}
   scrollTo(0,y);
 }
@@ -1235,6 +1299,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.di){D.items[+t.dataset.di][t.dataset.df]=t.dataset.df==='q'?+t.value:t.value;$('#dtot').innerHTML=dtot();return}
   if(t.dataset.pq){const [i,j]=t.dataset.pq.split('.'),p=S.wk.products[+i],b=+p.batch||1,mt=find('materials',p.mats[+j].m);p.mats[+j].q=Math.round((+t.value||0)/b/(mt?wf(mt):1)*1e6)/1e6;mark(false);refreshKpis();liveCosts();return}
   if(t.dataset.pb)return;
+  if(t.dataset.ld&&LD){LD[t.dataset.ld]=t.value;return}
   if(t.dataset.x&&X){X[t.dataset.x]=t.dataset.x==='disc'?(+t.value||0):t.value;
     if(t.dataset.x==='name'){const b=casualBook()[t.value];if(b){if(!X.phone){X.phone=b.phone;const e=$('[data-x=phone]');if(e)e.value=b.phone}if(!X.address){X.address=b.address;const e=$('[data-x=address]');if(e)e.value=b.address}}}
     if(t.dataset.x==='disc'){const e=$('#xtot');if(e)e.innerHTML=casualTot(X.items.reduce((a,it)=>a+(+it.q||0)*(+(prod(it.p)||{}).price||0),0))}return}
@@ -1353,6 +1418,13 @@ document.addEventListener('click',async e=>{
   else if(a==='undeliver-week'){deliverWeek(-1);render();mark(true)}
   else if(a==='unuse-week'){useWeek(-1);render();mark(true)}
   else if(a==='x-new')openCasual();
+  else if(a==='offer-copy'){try{await navigator.clipboard.writeText(offerTxt(weekCalc(wkDate)));toast('ההודעה הועתקה')}catch(err){toast('ההעתקה נחסמה')}}
+  else if(a==='lead-new')openLead();
+  else if(a==='lead-edit')openLead(b.dataset.id);
+  else if(a==='lead-f'){leadF=b.dataset.f;render()}
+  else if(a==='lead-save'){if(saveLead()){$('#ov').classList.remove('on');LD=null;render();mark(true);toast('הליד נשמר')}}
+  else if(a==='lead-del'){if(b.dataset.sure){const L=leadsAll(),i=L.findIndex(l=>l.id===LD.id);if(i>=0)L.splice(i,1);$('#ov').classList.remove('on');LD=null;render();mark(true);toast('הליד נמחק')}else{b.dataset.sure=1;b.textContent='בטוח? לחצו שוב'}}
+  else if(a==='lead-win'){LD.status='נסגר';const x=saveLead();if(x){mark(true);openCust();Object.assign(C,{name:x.name,phone:x.phone,contact:x.contact,cphone:x.phone,address:x.area,note:x.want||''});drawCust();toast('נפתח תיק לקוח חדש. מוסיפים הזמנה קבועה ושומרים')}}
   else if(a==='x-edit')openCasual(b.dataset.id);
   else if(a==='x-save'){if(!X.name.trim()){toast('כתבו שם');return}if(!X.items.length){toast('לא נבחרו מוצרים');return}
     const W=wkRecW(wkDate),x={...X};delete x.isNew;W.casual[x.id]=x;$('#ov').classList.remove('on');X=null;render();mark(true);toast('ההזמנה המזדמנת נשמרה')}
