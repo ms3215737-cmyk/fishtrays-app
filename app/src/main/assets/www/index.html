@@ -971,7 +971,9 @@ function vWSetup(){
     {id:'prods',title:'מוצרים ומחירים',desc:`${S.wk.products.length} מוצרים · מחיר בסיס, זמן עבודה ומתכון`,note:'מחיר הבסיס חל על כל הלקוחות. מחיר מיוחד ללקוח מגדירים בתיק הלקוח.',subs:()=>[...S.wk.cats.map(c=>({id:'c-'+c,title:`${c} (${S.wk.products.filter(p=>p.cat===c).length})`,html:()=>S.wk.products.map((p,i)=>[p,i]).filter(([p])=>p.cat===c).map(prodCard).join('')+`<button data-act="add" data-c="wk.products" data-pcat="${esc(c)}">+ מוצר ב${esc(c)}</button>`})),
       {id:'cats',title:'עריכת קטגוריות',html:()=>`<div class="card">${S.wk.cats.map((c,i)=>`<div class="mr" style="grid-template-columns:minmax(0,1fr)"><input data-wcat="${i}" value="${esc(c)}" aria-label="קטגוריה"></div>`).join('')}<button data-act="add-cat">+ קטגוריה</button></div>`}]},
     {id:'extra',title:'עודף שבועי',desc:`${ex.length} סוגים · ${ex.reduce((a,p)=>a+(+p.extra||0),0)} יחידות להזמנות של הרגע האחרון`,html:()=>S.wk.cats.map(c=>{const ps=S.wk.products.map((p,i)=>[p,i]).filter(([p])=>p.cat===c);if(!ps.length)return '';return `<div class="card"><h3>${esc(c)}</h3>${ps.map(([p,i])=>`<div class="pick"><span>${esc(p.name)}</span><input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.extra" value="${esc(p.extra||0)}" aria-label="עודף ${esc(p.name)}"></div>`).join('')}</div>`}).join('')},
-    matSec,procSec,teamSec]);
+    matSec,procSec,teamSec,
+    {id:'data',title:'גיבוי ונתונים',desc:'גיבוי, שחזור, ושליחה ל-Claude',html:()=>`<div class="card"><p class="mute" style="margin-top:0">"העתק גיבוי" מעתיק את כל הנתונים. מדביקים בצ'אט עם Claude כדי שיוכל לקרוא אותם, או שומרים בצד ליתר ביטחון.</p><div class="row"><button class="pri" data-act="copy-json">העתק גיבוי</button></div>
+  <label class="f" style="margin-top:10px">שחזור מגיבוי (הדביקו כאן ולחצו שחזר)<textarea id="imp"></textarea></label><button data-act="import" style="margin-top:8px">שחזר</button></div>`}]);
 }
 
 /* customer file sheet */
