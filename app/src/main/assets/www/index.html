@@ -646,7 +646,7 @@ const prod=id=>S.wk.products.find(p=>p.id===id);
 const cust=id=>S.wk.customers.find(c=>c.id===id);
 const price=(c,pid)=>{const v=c.prices&&c.prices[pid];return v!=null&&v!==''?+v:+((prod(pid)||{}).price)||0};
 const wkRec=d=>S.wk.weeks[d]||{};
-const wkRecW=d=>{const w=S.wk.weeks[d]??={};for(const k of ['skip','adj','picks','done','deliv','rem','casual'])w[k]??={};return w};
+const wkRecW=d=>{const w=S.wk.weeks[d]??={};for(const k of ['skip','adj','picks','done','deliv','rem','casual','took'])w[k]??={};return w};
 const friTime=d=>{const [hh,mm]=(S.wk.time||'08:00').split(':');const t=pd(d);t.setHours(+hh||0,+mm||0);return t.getTime()};
 const lineTxt=l=>l.t==='p'?`${l.q}× ${(prod(l.p)||{}).name||'?'}`:`${l.q} ${l.label||'גמיש'}`;
 
@@ -664,7 +664,7 @@ function weekCalc(date,depth=1){
     if(c.casual)for(const it of c.xitems)add(c,it.p,+it.q||0)}
   const ok=(f,m)=>{if(!m)return false;let s=0;for(const k in m){if(+m[k]&&!f.l.allow.includes(k))return false;s+=+m[k]||0}return s===(+f.l.q||0)};
   const auto=[];
-  const left=p=>Math.max(0,(+(prod(p)||{}).stock||0)-(tot[p]||0));
+  const left=p=>Math.max(0,stockW(W,p)-(tot[p]||0));
   const mg=p=>{const x=prod(p),pr=+x.price||0;return pr?(pr-unitCost(x))/pr:0};
   for(const f of flex){const m=picks[f.key]||f.l.def;if(!ok(f,m)){auto.push(f);continue}
     f.manual=!!picks[f.key];f.alloc={};
@@ -704,7 +704,7 @@ function weekCalc(date,depth=1){
     for(const k in f.alloc){mark1(f.c,k,f.li);per[f.c.id].items.push({p:k,q:f.alloc[k],lab:f.l.label})}}
   for(const c of custs)for(const r of (W.rem||{})[c.id]||[]){const q=Math.min(+r.q||0,per[c.id].cnt[r.p]||0);if(q>0)add(c,r.p,-q,'הורדה')}
   const extra={},make={};
-  const fg={},need={};for(const p of S.wk.products){if(+p.extra>0)extra[p.id]=+p.extra;fg[p.id]=+p.stock||0;need[p.id]=(tot[p.id]||0)+(extra[p.id]||0);const q=Math.max(0,need[p.id]-fg[p.id]);if(q)make[p.id]=q}
+  const fg={},need={};for(const p of S.wk.products){if(+p.extra>0)extra[p.id]=+p.extra;fg[p.id]=stockW(W,p.id);need[p.id]=(tot[p.id]||0)+(extra[p.id]||0);const q=Math.max(0,need[p.id]-fg[p.id]);if(q)make[p.id]=q}
   const grps={};for(const p of S.wk.products){const g=(p.grp||'').trim();if(g)(grps[g]??=[]).push(p)}
   for(const g in grps){const ps=grps[g];if(ps.length<2)continue;
     let left=Math.max(0,ps.reduce((a,p)=>a+need[p.id]-fg[p.id],0));
@@ -837,7 +837,12 @@ function saveLead(){const x={...LD};if(!x.name.trim()){toast('כתבו שם');re
   if((x.note||'').trim())(x.log??=[]).push({d:ymd(new Date()),t:x.note.trim()});delete x.note;delete x.isNew;
   const L=leadsAll(),i=L.findIndex(l=>l.id===x.id);if(i>=0)L[i]=x;else L.push(x);return x}
 
-function surplus(K){const o={};for(const p of S.wk.products){const v=(+p.stock||0)-(K.tot[p.id]||0);if(v>0)o[p.id]=v}return o}
+function stockW(W,pid){let v=+(prod(pid)||{}).stock||0;for(const t of Object.values((W&&W.took)||{}))v+=+t[pid]||0;return v}
+function takeOut(K,cid){const W=wkRecW(wkDate),P=K.per[cid];if(!P)return;W.took??={};const t={};
+  const m=merged(P);for(const k in m){const p=prod(k);if(!p)continue;const d=Math.min(m[k],Math.max(0,+p.stock||0));if(d>0){p.stock=Math.round(((+p.stock||0)-d)*1000)/1000;t[k]=d}}
+  W.took[cid]=t}
+function putBack(cid){const W=wkRecW(wkDate),t=(W.took||{})[cid];if(!t)return;for(const k in t){const p=prod(k);if(p)p.stock=Math.round(((+p.stock||0)+t[k])*1000)/1000}delete W.took[cid]}
+function surplus(K){const o={};for(const p of S.wk.products){const v=stockW(K.W,p.id)-(K.tot[p.id]||0);if(v>0)o[p.id]=v}return o}
 function vWFridge(R){
   const K=R.K,sp=surplus(K),ids=Object.keys(sp),u=ids.reduce((a,k)=>a+sp[k],0),val=ids.reduce((a,k)=>a+sp[k]*(+prod(k).price||0),0),cost=ids.reduce((a,k)=>a+sp[k]*unitCost(prod(k)),0);
   const short=S.wk.products.filter(p=>(K.tot[p.id]||0)>(+p.stock||0)&&(+p.stock||0)>0);
@@ -894,7 +899,8 @@ function vWProd(R){
 }
 function vWDelivery(R){
   const K=R.K,DV=(K.W.deliv)||{},done=K.custs.filter(c=>DV[c.id]).length;
-  return wnav('משלוחים')+`<div class="row" style="margin-bottom:10px"><span class="gold">${esc(S.wk.time)} · נמסרו ${done}/${K.custs.length}</span><span class="sp"></span><button data-act="wk-route">העתק לשליח</button></div>`+
+  const old=K.custs.filter(c=>DV[c.id]&&!((K.W.took||{})[c.id]));
+  return wnav('משלוחים')+(old.length?`<ul class="alerts"><li>${old.length} לקוחות סומנו "נמסר" לפני שהסימון הוריד מהמקרר. <button style="min-height:36px" data-act="wk-takeall">הורד אותם מהמקרר עכשיו</button></li></ul>`:'')+`<div class="row" style="margin-bottom:10px"><span class="gold">${esc(S.wk.time)} · נמסרו ${done}/${K.custs.length}</span><span class="sp"></span><button data-act="wk-route">העתק לשליח</button></div>`+
   K.custs.map(c=>`<details class="crow ${DV[c.id]?'paid':''}"><summary><b>${esc(c.name)}</b><span class="mute">${K.per[c.id].items.reduce((a,i)=>a+i.q,0)} יח'</span><span class="sp"></span><button class="${DV[c.id]?'':'dark'}" data-act="wk-deliv" data-id="${esc(c.id)}">${DV[c.id]?'נמסר ✓':'נמסר'}</button></summary>
   <div class="mute">${esc(c.address||'אין כתובת בתיק')}${c.contact?` · ${esc(c.contact)} <span class="nw">${esc(c.cphone||c.phone)}</span>`:''}</div>${mergedList(K.per[c.id])}
   <div class="row">${c.cphone||c.phone?`<a class="btn" href="https://wa.me/${tel(c.cphone||c.phone)}" target="_blank" rel="noopener">וואטסאפ</a>`:''}${c.address?`<a class="btn" href="https://waze.com/ul?q=${encodeURIComponent(c.address)}" target="_blank" rel="noopener">Waze</a>`:''}</div></details>`).join('');
@@ -1459,7 +1465,8 @@ document.addEventListener('click',async e=>{
     const rd=WD.rem.filter(x=>x.p&&+x.q>0);if(rd.length)W.rem[WD.cid]=rd;else delete W.rem[WD.cid];
     for(const key in WD.touched){const m={};for(const p in WD.picks[key])if(+WD.picks[key][p])m[p]=+WD.picks[key][p];W.picks[key]=m}
     $('#ov').classList.remove('on');WD=null;render();mark(true);toast(wkDate<nextFri()?'השבוע הקודם עודכן והחשבון חושב מחדש':'נשמר לשבוע הזה')}
-  else if(a==='wk-deliv'){const W=wkRecW(wkDate);if(W.deliv[b.dataset.id])delete W.deliv[b.dataset.id];else W.deliv[b.dataset.id]=true;render();mark(true)}
+  else if(a==='wk-deliv'){const W=wkRecW(wkDate),id=b.dataset.id;if(W.deliv[id]){delete W.deliv[id];putBack(id);toast('הוחזר למקרר')}else{const K=weekCalc(wkDate);W.deliv[id]=true;takeOut(K,id);toast('נמסר וירד מהמקרר')}render();mark(true)}
+  else if(a==='wk-takeall'){const K=weekCalc(wkDate),W=wkRecW(wkDate);let n=0;for(const c of K.custs)if((W.deliv||{})[c.id]&&!(W.took||{})[c.id]){takeOut(K,c.id);n++}render();mark(true);toast(`ירד מהמקרר עבור ${n} לקוחות`)}
   else if(a==='bill-paid'){const k=wkMonth+'|'+b.dataset.id;S.wk.paid??={};if(S.wk.paid[k])delete S.wk.paid[k];else S.wk.paid[k]=true;render();mark(true)}
   else if(a==='add-cat'){let n='קטגוריה חדשה',k=2;while(S.wk.cats.includes(n))n='קטגוריה חדשה '+k++;S.wk.cats.push(n);mark(false);render()}
   else if(a==='wk-route'){const K=weekCalc(wkDate);const t=K.custs.map(c=>`${c.name}\n${c.address||''}${c.contact?`\n${c.contact} ${c.cphone||c.phone}`:''}\n${mergedTxt(K.per[c.id])}`).join('\n\n');
