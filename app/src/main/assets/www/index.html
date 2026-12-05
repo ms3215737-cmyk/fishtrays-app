@@ -289,6 +289,13 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate15(){
+  if(S.v>=15)return;S.v=15;
+  const mint=S.wk.products.find(p=>p.name==='טונה נענע');
+  if(mint)for(const c of S.wk.customers)for(const l of c.lines)if(l.t==='f'&&l.allow.some(id=>{const x=S.wk.products.find(p=>p.id===id);return x&&x.cat==='סלטי דגים'&&/טונה/.test(x.name)})&&!l.allow.includes(mint.id))l.allow.push(mint.id);
+  const h=S.wk.customers.find(c=>c.name==='קהל חסידים');if(h)for(const l of h.lines)if(l.t==='f'&&/הרינג/.test(l.label))l.mix='1';
+  const e=S.wk.customers.find(c=>c.name==='מגדנות אליהו');if(e)e.strictLine=true;
+}
 function migrate14(){
   if(S.v>=14)return;S.v=14;
   // kugel sizes: the existing kugel is SX (₪30); add S (₪40) and M (₪90) of each
@@ -361,7 +368,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -678,7 +685,7 @@ function weekCalc(date,depth=1){
       for(const k in f.alloc){tot[k]-=f.alloc[k];add(f.c,k,f.alloc[k],f.l.label,f.li)}
       f.swapped=miss.length>0;continue}
     for(const k in m)if(+m[k]){f.alloc[k]=+m[k];add(f.c,k,+m[k],f.l.label,f.li)}}
-  auto.sort((a,b)=>a.l.allow.length-b.l.allow.length);
+  auto.sort((a,b)=>(date>='2026-12-11'?(+b.l.q||0)-(+a.l.q||0):0)||a.l.allow.length-b.l.allow.length);
   let prevK;
   for(const f of auto){const al=f.l.allow.filter(prod);f.alloc={};if(!al.length)continue;
     const cnt=per[f.c.id].cnt;
@@ -689,16 +696,26 @@ function weekCalc(date,depth=1){
       const pf=prevK&&prevK.flex.find(x=>x.key===f.key),last=pf&&pf.alloc?Object.keys(pf.alloc)[0]:null;
       // lines served at different meals (dupWith) may share a type
       const dw=(l,o)=>(l.dupWith||[]).includes(o),clash=p=>{const u=(used[f.c.id]||{})[p];if(!u)return 0;for(const o of u)if(!(o!==f.li&&(dw(f.l,o)||dw(f.c.lines[o]||{},f.li))))return 1;return 0};
-      const key=p=>[clash(p),-left(p),p===last?1:0,-mg(p)];
+      // best fit: a type whose fridge stock covers the part with the least left over; else the most stock
+      let curQ=0;const bf=date>='2026-12-11',key=p=>{const L=left(p),fit=bf&&curQ>0&&L>=curQ;return [clash(p),bf?(fit?0:1):0,bf?(fit?L-curQ:-L):-L,p===last?1:0,-mg(p)]};
       const cmp=(a,b)=>{const A=key(a),B=key(b);for(let i=0;i<A.length;i++)if(A[i]!==B[i])return A[i]-B[i];return 0};
       // a line can be split into parts (e.g. 3 of one non-mayo herring + 1 free); each part is a single type
       const lq=+f.l.q||0,parts=(f.l.parts||[]).filter(x=>+x.q>0);
       const use=parts.length?parts.map(x=>({q:Math.min(+x.q,lq),allow:(x.allow||f.l.allow).filter(prod)})):[{q:lq,allow:al}];
       let rest=lq-use.reduce((a,x)=>a+x.q,0);if(rest>0)use.push({q:rest,allow:al});
-      for(const u of use){if(!u.q||!u.allow.length)continue;const best=[...u.allow].sort(cmp)[0];
+      const take=(p,t)=>{f.alloc[p]=(f.alloc[p]||0)+t;tot[p]=(tot[p]||0)+t;cnt[p]=(cnt[p]||0)+t;mark1(f.c,p,f.li);per[f.c.id].items.push({p,q:t,lab:f.l.label})};
+      for(const u of use){if(!u.q||!u.allow.length)continue;curQ=u.q;
+        if(bf&&!f.c.strictLine&&!u.allow.some(p=>!clash(p)&&left(p)>=u.q)){
+          // no single type in the fridge covers it: use up what is in the fridge first, mixing types
+          for(const p of u.allow.filter(p=>!clash(p)&&left(p)>0).sort((a,b)=>left(b)-left(a))){if(!u.q)break;const t=Math.min(u.q,left(p));take(p,t);u.q-=t}
+          if(!u.q)continue;curQ=u.q}
+        const best=[...u.allow].sort(cmp)[0];
         f.alloc[best]=(f.alloc[best]||0)+u.q;tot[best]=(tot[best]||0)+u.q;cnt[best]=(cnt[best]||0)+u.q;mark1(f.c,best,f.li);per[f.c.id].items.push({p:best,q:u.q,lab:f.l.label})}
       continue}
-    for(let i=0;i<(+f.l.q||0);i++){let best=null,bk=null;
+    let mq=+f.l.q||0;
+    if(date>='2026-12-11'){const cap=Math.max(1,Math.ceil(mq/Math.min(3,al.length)));
+      for(const p of al.filter(p=>left(p)>0).sort((a,b)=>left(b)-left(a))){if(!mq)break;const t=Math.min(mq,cap,left(p));f.alloc[p]=(f.alloc[p]||0)+t;tot[p]=(tot[p]||0)+t;cnt[p]=(cnt[p]||0)+t;mq-=t}}
+    for(let i=0;i<mq;i++){let best=null,bk=null;
       al.forEach((p,ix)=>{const k=[cnt[p]||0,tot[p]||0,ix];if(!bk||k[0]<bk[0]||(k[0]===bk[0]&&(k[1]<bk[1]||(k[1]===bk[1]&&k[2]<bk[2])))){bk=k;best=p}});
       f.alloc[best]=(f.alloc[best]||0)+1;tot[best]=(tot[best]||0)+1;cnt[best]=(cnt[best]||0)+1}
     for(const k in f.alloc){mark1(f.c,k,f.li);per[f.c.id].items.push({p:k,q:f.alloc[k],lab:f.l.label})}}
@@ -1258,7 +1275,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1474,7 +1491,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
