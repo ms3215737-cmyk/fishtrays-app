@@ -289,6 +289,11 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate16(){
+  if(S.v>=16)return;S.v=16;
+  for(const n of ['לעלוב','ישמח משה']){const c=S.wk.customers.find(x=>x.name===n);if(c)for(const l of c.lines)if(l.t==='f'&&/דגים/.test(l.label))l.mix='1'}
+  const cf=S.wk.products.find(p=>p.name==='טונה בצל ושום קונפי');if(cf)cf.hold=2;
+}
 function migrate15(){
   if(S.v>=15)return;S.v=15;
   const mint=S.wk.products.find(p=>p.name==='טונה נענע');
@@ -368,7 +373,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -854,7 +859,7 @@ function saveLead(){const x={...LD};if(!x.name.trim()){toast('כתבו שם');re
   if((x.note||'').trim())(x.log??=[]).push({d:ymd(new Date()),t:x.note.trim()});delete x.note;delete x.isNew;
   const L=leadsAll(),i=L.findIndex(l=>l.id===x.id);if(i>=0)L[i]=x;else L.push(x);return x}
 
-function stockW(W,pid){let v=+(prod(pid)||{}).stock||0;for(const t of Object.values((W&&W.took)||{}))v+=+t[pid]||0;return v}
+function stockW(W,pid){const x=prod(pid)||{};let v=(+x.stock||0)-(+x.hold||0);for(const t of Object.values((W&&W.took)||{}))v+=+t[pid]||0;return v}
 function takeOut(K,cid){const W=wkRecW(wkDate),P=K.per[cid];if(!P)return;W.took??={};const t={};
   const m=merged(P);for(const k in m){const p=prod(k);if(!p)continue;const d=Math.min(m[k],Math.max(0,+p.stock||0));if(d>0){p.stock=Math.round(((+p.stock||0)-d)*1000)/1000;t[k]=d}}
   W.took[cid]=t}
@@ -867,7 +872,7 @@ function vWFridge(R){
   <div class="kpis" style="margin-bottom:12px"><div class="kpi"><b>${u}</b><span>יחידות עודף</span></div><div class="kpi"><b>${nis(val)}</b><span>שווי במחיר בסיס</span></div><div class="kpi"><b>${nis(cost)}</b><span>עלות</span></div></div>
   <div class="row" style="margin-bottom:12px"><button class="pri" data-act="x-new">+ הזמנה מזדמנת מהעודף</button></div>
   ${u?`<div class="grid2">${S.wk.cats.map(cat=>{const ps=S.wk.products.filter(p=>p.cat===cat&&sp[p.id]);if(!ps.length)return '';
-    return `<div class="card"><h3>${esc(cat)} · ${ps.reduce((a,p)=>a+sp[p.id],0)}</h3><div class="ilist">${ps.map(p=>`<b>${sp[p.id]}</b><span>${esc(p.name)} <span class="mute">· במקרר ${num(+p.stock||0)}, הוזמנו ${K.tot[p.id]||0}</span></span>`).join('')}</div></div>`}).join('')}</div>`:'<div class="empty">אין עודף. כל מה שבמקרר כבר הוזמן לשבוע הזה.</div>'}`;
+    return `<div class="card"><h3>${esc(cat)} · ${ps.reduce((a,p)=>a+sp[p.id],0)}</h3><div class="ilist">${ps.map(p=>`<b>${sp[p.id]}</b><span>${esc(p.name)} <span class="mute">· במקרר ${num(+p.stock||0)}, הוזמנו ${K.tot[p.id]||0}${+p.hold>0?`, שמור ${p.hold}`:''}</span></span>`).join('')}</div></div>`}).join('')}</div>`:'<div class="empty">אין עודף. כל מה שבמקרר כבר הוזמן לשבוע הזה.</div>'}`;
 }
 function casualBook(){const m={};for(const d of Object.keys(S.wk.weeks).sort())for(const x of Object.values((S.wk.weeks[d]||{}).casual||{}))if(x.name)m[x.name]={phone:x.phone||'',address:x.address||''};return m}
 let X=null;
@@ -985,6 +990,7 @@ const prodCard=([p,i])=>`<div class="card"><div class="fg">
     <label class="f">עודף שבועי (יח')<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.extra" value="${esc(p.extra||0)}"></label>
     <label class="f">גודל קופסה (מ"ל)<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.ml" value="${esc(pml(p))}"></label>
     <label class="f">מוכן במקרר (יח')<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.stock" value="${esc(p.stock||0)}"></label>
+    <label class="f">שמור במקרר להזמנה מיוחדת (יח')<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.hold" value="${+p.hold>0?esc(p.hold):''}" placeholder="0"></label>
     <label class="f">קבוצת תחליפים<input data-k="wk.products.${i}.grp" value="${esc(p.grp||'')}" placeholder="למשל: הרינג לבן"></label>
     <label class="f">כמה קופסאות יוצאות מסיר אחד<input type="text" data-num="1" inputmode="numeric" data-pb="${i}" value="${+p.batch>0?esc(p.batch):''}" placeholder="ריק = מתכון לקופסה אחת"></label></div>
     ${(p.grp||'').trim()?`<div class="mute">מחליף את: ${esc(S.wk.products.filter(x=>x!==p&&(x.grp||'').trim()===p.grp.trim()).map(x=>x.name).join(', ')||'אין עדיין מוצר נוסף בקבוצה')}</div>`:''}
@@ -1275,7 +1281,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1491,7 +1497,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
