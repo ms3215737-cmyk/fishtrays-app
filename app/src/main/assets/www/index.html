@@ -289,6 +289,15 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate17(){
+  if(S.v>=17)return;S.v=17;
+  const ids=re=>S.wk.products.filter(p=>p.cat==='סלטי דגים'&&re.test(p.name)).map(p=>p.id);
+  const her=ids(/^הרינג|הרינג$/),sal=ids(/סלמון/);
+  const lv=S.wk.customers.find(c=>c.name==='לעלוב');
+  if(lv)for(const l of lv.lines)if(l.t==='f'&&/דגים/.test(l.label)){const h=her.filter(x=>l.allow.includes(x)),hs=[...h,...sal.filter(x=>l.allow.includes(x))];l.parts=[{q:1,allow:h,label:'הרינג'},{q:1,allow:hs,label:'הרינג או סלמון'}]}
+  const ch=S.wk.customers.find(c=>c.name==='קהל חסידים'),veg=S.wk.products.find(p=>p.name==='הרינג בירקות');
+  if(ch&&veg)for(const l of ch.lines)if(l.t==='f'&&/הרינג/.test(l.label))l.prefer=[veg.id];
+}
 function migrate16(){
   if(S.v>=16)return;S.v=16;
   for(const n of ['לעלוב','ישמח משה']){const c=S.wk.customers.find(x=>x.name===n);if(c)for(const l of c.lines)if(l.t==='f'&&/דגים/.test(l.label))l.mix='1'}
@@ -373,7 +382,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -718,8 +727,13 @@ function weekCalc(date,depth=1){
         f.alloc[best]=(f.alloc[best]||0)+u.q;tot[best]=(tot[best]||0)+u.q;cnt[best]=(cnt[best]||0)+u.q;mark1(f.c,best,f.li);per[f.c.id].items.push({p:best,q:u.q,lab:f.l.label})}
       continue}
     let mq=+f.l.q||0;
-    if(date>='2026-12-11'){const cap=Math.max(1,Math.ceil(mq/Math.min(3,al.length)));
-      for(const p of al.filter(p=>left(p)>0).sort((a,b)=>left(b)-left(a))){if(!mq)break;const t=Math.min(mq,cap,left(p));f.alloc[p]=(f.alloc[p]||0)+t;tot[p]=(tot[p]||0)+t;cnt[p]=(cnt[p]||0)+t;mq-=t}}
+    const one=p=>{f.alloc[p]=(f.alloc[p]||0)+1;tot[p]=(tot[p]||0)+1;cnt[p]=(cnt[p]||0)+1;mq--};
+    if(date>='2026-12-11'){
+      // required units first (e.g. at least one herring + one herring or salmon), fridge first, a new type when possible
+      for(const pt of f.l.parts||[])for(let i=0;i<(+pt.q||0)&&mq>0;i++){const a2=(pt.allow||al).filter(prod);if(!a2.length)break;
+        const p=[...a2].sort((a,b)=>((f.alloc[a]||0)>0)-((f.alloc[b]||0)>0)||(left(b)>0)-(left(a)>0)||left(b)-left(a)||(tot[a]||0)-(tot[b]||0))[0];one(p)}
+      const pref=f.l.prefer||[],cap=Math.max(1,Math.ceil((+f.l.q||0)/Math.min(3,al.length)));
+      for(const p of al.filter(p=>left(p)>0).sort((a,b)=>pref.includes(b)-pref.includes(a)||left(b)-left(a))){if(!mq)break;const t=Math.min(mq,Math.max(0,cap-(f.alloc[p]||0)),left(p));for(let i=0;i<t;i++)one(p)}}
     for(let i=0;i<mq;i++){let best=null,bk=null;
       al.forEach((p,ix)=>{const k=[cnt[p]||0,tot[p]||0,ix];if(!bk||k[0]<bk[0]||(k[0]===bk[0]&&(k[1]<bk[1]||(k[1]===bk[1]&&k[2]<bk[2])))){bk=k;best=p}});
       f.alloc[best]=(f.alloc[best]||0)+1;tot[best]=(tot[best]||0)+1;cnt[best]=(cnt[best]||0)+1}
@@ -1036,6 +1050,7 @@ function drawCust(){
     :`<div class="line"><div class="row"><b class="gold">משבצת גמישה</b><span class="sp"></span><button class="x" data-act="cl-rm" data-i="${li}">✕</button></div>
       <div class="fg"><label class="f">שם<input data-cl="${li}.label" value="${esc(l.label)}"></label><label class="f">כמות<input type="text" data-num="1" inputmode="numeric" data-cl="${li}.q" value="${esc(l.q)}"></label><label class="f">הערה<input data-cl="${li}.note" value="${esc(l.note||'')}"></label><label class="f">בכל שבוע<select data-cl="${li}.mix"><option value="" ${l.mix?'':'selected'}>כל הכמות מאותו סוג, מתחלף משבוע לשבוע</option><option value="1" ${l.mix?'selected':''}>לערבב כמה סוגים</option></select></label></div>
       ${(l.parts||[]).length?`<p class="calc">כלל קבוע: ${l.parts.map(x=>`${x.q} מסוג אחד${x.label?` (${esc(x.label)})`:''}`).join(' + ')}${(+l.q||0)-l.parts.reduce((a,x)=>a+(+x.q||0),0)>0?` + ${(+l.q||0)-l.parts.reduce((a,x)=>a+(+x.q||0),0)} חופשי`:''}</p>`:''}
+      ${(l.prefer||[]).length?`<p class="calc">עדיפות כשיש במקרר: ${esc(l.prefer.map(id=>(prod(id)||{}).name||'').join(', '))}</p>`:''}
       ${(l.dupWith||[]).length?`<p class="calc">מוגש בסעודה אחרת: מותר אותו סוג כמו ב${esc(l.dupWith.map(o=>(C.lines[o]||{}).label||'').join(', '))}</p>`:''}
       ${allowBox(l,li)}</div>`).join('')||'<p class="mute">אין עדיין שורות</p>'}
   <div class="row"><button data-act="cl-add-p">+ מוצר קבוע</button><button data-act="cl-add-f">+ משבצת גמישה</button></div>
@@ -1281,7 +1296,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1497,7 +1512,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
