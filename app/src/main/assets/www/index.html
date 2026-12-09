@@ -289,6 +289,11 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate25(){
+  if(S.v>=25)return;S.v=25;
+  const c=S.wk.customers.find(x=>x.name==='נועם אלימלך');if(!c)return;
+  const W=S.wk.weeks['2026-12-11']??={};W.price??={};W.price[c.id]=140;
+}
 function migrate24(){
   if(S.v>=24)return;S.v=24;
   const set=(n,d,u)=>{const c=S.wk.customers.find(x=>x.name===n);if(c){c.debt=d;c.debtUntil=u}};
@@ -416,7 +421,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -701,7 +706,7 @@ const prod=id=>S.wk.products.find(p=>p.id===id);
 const cust=id=>S.wk.customers.find(c=>c.id===id);
 const price=(c,pid)=>{const v=c.prices&&c.prices[pid];return v!=null&&v!==''?+v:+c.unit>0?+c.unit:+((prod(pid)||{}).price)||0};
 const wkRec=d=>S.wk.weeks[d]||{};
-const wkRecW=d=>{const w=S.wk.weeks[d]??={};for(const k of ['skip','adj','picks','done','deliv','rem','casual','took'])w[k]??={};return w};
+const wkRecW=d=>{const w=S.wk.weeks[d]??={};for(const k of ['skip','adj','picks','done','deliv','rem','casual','took','price'])w[k]??={};return w};
 const friTime=d=>{const [hh,mm]=(S.wk.time||'08:00').split(':');const t=pd(d);t.setHours(+hh||0,+mm||0);return t.getTime()};
 const lineTxt=l=>l.t==='p'?`${l.q}× ${(prod(l.p)||{}).name||'?'}`:`${l.q} ${l.label||'גמיש'}`;
 
@@ -784,7 +789,7 @@ function weekCalc(date,depth=1){
   const adjRev={},nFri=fridays(date.slice(0,7)).length||4;
   for(const c of custs){const fm=+c.flatMonth>0,fw=!fm&&+c.flat>0;let a=0,s=0;
     for(const it of per[c.id].items){const v=price(c,it.p)*it.q;if(it.lab==='תוספת השבוע'||it.lab==='הורדה')a+=v;else if(!fm&&!fw)s+=v}
-    s+=a+(fm?+c.flatMonth/nFri:fw?+c.flat:0);if(c.casual)s=Math.max(0,s-c.disc);adjRev[c.id]=a;rev[c.id]=s;revT+=s}
+    s+=a+(fm?+c.flatMonth/nFri:fw?+c.flat:0);if(c.casual)s=Math.max(0,s-c.disc);const wp=(W.price||{})[c.id];if(wp!=null&&wp!=='')s=+wp;adjRev[c.id]=a;rev[c.id]=s;revT+=s}
   return {date,custs,per,tot,extra,make,flex,rev,revT,W,adjRev,fg};
 }
 const merged=P=>{const m={};for(const it of P.items)m[it.p]=(m[it.p]||0)+it.q;for(const k in m)if(m[k]<=0)delete m[k];return m};
@@ -952,8 +957,8 @@ function vWOrders(R){
   return wnav('הזמנות')+`<p class="mute" style="margin:0 0 10px">לחיצה על לקוח פותחת את הפירוט. המשבצות הגמישות מתחלקות לבד.</p>`+S.wk.customers.filter(c=>c.active!==false).map(c=>{const sk=(W.skip||{})[c.id];
     if(sk)return `<div class="crow cancel"><b>${esc(c.name)}</b><span class="badge">לא מזמין</span><span class="sp"></span><button data-act="wk-edit" data-id="${esc(c.id)}">שינוי</button></div>`;
     const P=K.per[c.id],fl=K.flex.filter(f=>f.c===c),adj=(W.adj||{})[c.id]||[],n=P.items.reduce((a,i)=>a+i.q,0),man=fl.some(f=>f.manual);
-    return `<details class="crow"><summary><b>${esc(c.name)}</b><span class="mute">${n} יח'</span>${man?'<span class="badge b-gold">ידני</span>':''}${adj.length?'<span class="badge b-gold">+תוספת</span>':''}${((W.rem||{})[c.id]||[]).length?'<span class="badge b-bad">−הורדה</span>':''}<span class="sp"></span><b class="nw">${nis(K.rev[c.id])}</b></summary>
-    ${mergedList(P)}<div class="row"><span class="mute">${fl.length?`${fl.length} משבצות גמישות`:''}</span><span class="sp"></span><button data-act="wk-edit" data-id="${esc(c.id)}">שינוי לשבוע הזה</button></div></details>`}).join('')+casualCard(K);
+    return `<details class="crow"><summary><b>${esc(c.name)}</b><span class="mute">${n} יח'</span>${man?'<span class="badge b-gold">ידני</span>':''}${adj.length?'<span class="badge b-gold">+תוספת</span>':''}${((W.rem||{})[c.id]||[]).length?'<span class="badge b-bad">−הורדה</span>':''}${(W.price||{})[c.id]!=null?'<span class="badge b-gold">סכום מיוחד</span>':''}<span class="sp"></span><b class="nw">${nis(K.rev[c.id])}</b></summary>
+    ${mergedList(P)}<div class="row"><span class="mute">${fl.length?`${fl.length} משבצות גמישות`:''}</span><span class="sp"></span><button data-act="wk-price" data-id="${esc(c.id)}">שנה סכום להשבוע</button><button data-act="wk-edit" data-id="${esc(c.id)}">שינוי לשבוע הזה</button></div></details>`}).join('')+casualCard(K);
 }
 function vWProd(R){
   const W=wkRec(wkDate),DN=W.done||{};
@@ -1100,13 +1105,14 @@ let WD=null;
 function openWeek(cid){
   const c=cust(cid),K=weekCalc(wkDate),W=wkRec(wkDate);
   const flex={};c.lines.forEach((l,li)=>{if(l.t==='f'){const f=K.flex.find(x=>x.key===cid+'|'+li);flex[cid+'|'+li]=f?{...f.alloc}:{}}});
-  WD={cid,skip:!!(W.skip||{})[cid],adj:JSON.parse(JSON.stringify((W.adj||{})[cid]||[])),rem:JSON.parse(JSON.stringify((W.rem||{})[cid]||[])),picks:flex,touched:{}};
+  WD={cid,price:((W.price||{})[cid]??''),skip:!!(W.skip||{})[cid],adj:JSON.parse(JSON.stringify((W.adj||{})[cid]||[])),rem:JSON.parse(JSON.stringify((W.rem||{})[cid]||[])),picks:flex,touched:{}};
   drawWeek();$('#ov').classList.add('on')}
 function wkLeft(key,l){const s=Object.values(WD.picks[key]||{}).reduce((a,x)=>a+(+x||0),0);return (+l.q||0)-s}
 function drawWeek(){
   const c=cust(WD.cid);
   $('#sheet').innerHTML=`<div class="row"><h2 style="margin:0">${esc(c.name)} · <em>${esc(fdS(wkDate))}</em></h2><span class="sp"></span><button data-act="close" aria-label="סגור">✕</button></div>
   ${wkDate<nextFri()?`<p class="calc">שבוע שעבר. שינוי כאן יעדכן את החשבון של ${esc(moName(wkDate.slice(0,7)))}.</p>`:''}
+  <div class="card" style="margin-top:12px"><label class="f">סכום לחיוב בשבוע הזה ₪<input type="text" data-num="1" inputmode="decimal" id="wprice" data-wp value="${esc(WD.price)}" placeholder="ריק = לפי ההזמנה (${esc(nis(weekCalc(wkDate).rev[WD.cid]??0))})"></label><p class="mute" style="margin:4px 0 0;font-size:13px">למשל כשמישהו אחר משלם על חלק מההזמנה. משפיע רק על השבוע הזה.</p></div>
   <label class="row" style="margin-top:14px"><input type="checkbox" data-wsk style="width:22px;min-height:22px;accent-color:#B94045" ${WD.skip?'checked':''}> לא מזמין השבוע</label>
   ${c.lines.map((l,li)=>{if(l.t==='p')return `<div class="mute" style="margin-top:8px">קבוע: ${esc(lineTxt(l))}</div>`;const key=c.id+'|'+li,left=wkLeft(key,l);
     return `<div class="line"><div class="row"><b>${esc(l.q+' '+l.label)}</b>${l.note?`<span class="mute">${esc(l.note)}</span>`:''}<span class="sp"></span><span class="${left?'red':'gold'}" data-left="${esc(key)}">${left?`נשארו ${left}`:'✓ מלא'}</span></div>
@@ -1330,7 +1336,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1416,6 +1422,7 @@ document.addEventListener('input',e=>{
     if(f==='m'){drawBuy();return}$('#btot').textContent=nis(buyTot(B));const u=[...document.querySelectorAll('[data-bu]')].find(x=>x.dataset.bu===i);if(u)u.textContent=buHint(it);
     const pi=[...document.querySelectorAll('[data-bl]')].find(x=>x.dataset.bl===i+'.price');if(pi&&it.m)pi.placeholder=autoAmt(it);return}
   if(t.dataset.wa){const [i,f]=t.dataset.wa.split('.');WD.adj[+i][f]=f==='q'?+t.value:t.value;return}
+  if('wp' in t.dataset&&WD){WD.price=t.value.trim();return}
   if(t.dataset.wrm){const [i,f]=t.dataset.wrm.split('.');WD.rem[+i][f]=f==='q'?+t.value:t.value;return}
   if('cunit' in t.dataset){C.unit=t.value===''?0:+t.value;return}
   if('cdebt' in t.dataset||'cdsign' in t.dataset){const sg=+($('[data-cdsign]')||{}).value||1,a=Math.abs(+(($('[data-cdebt]')||{}).value)||0),v=sg*a;if(v!==(+C.debt||0)){C.debt=v;C.debtUntil=nextFri();const n=$('#cdebtn');if(n)n.textContent=debtNote(C)}return}
@@ -1511,6 +1518,7 @@ document.addEventListener('click',async e=>{
   else if(a==='deliver-week'){deliverWeek(1);render();mark(true);toast('המשלוחים הורדו מהמקרר')}
   else if(a==='undeliver-week'){deliverWeek(-1);render();mark(true)}
   else if(a==='unuse-week'){useWeek(-1);render();mark(true)}
+  else if(a==='wk-price'){openWeek(b.dataset.id);setTimeout(()=>{const e=$('#wprice');if(e){e.focus();e.select()}},50)}
   else if(a==='x-new')openCasual();
   else if(a==='offer-copy'){try{await navigator.clipboard.writeText(offerTxt(weekCalc(wkDate)));toast('ההודעה הועתקה')}catch(err){toast('ההעתקה נחסמה')}}
   else if(a==='lead-new')openLead();
@@ -1534,6 +1542,7 @@ document.addEventListener('click',async e=>{
   else if(a==='wk-save'){const c=cust(WD.cid);
     for(const key in WD.touched){const l=c.lines[+key.split('|')[1]];if(wkLeft(key,l)!==0){$('#werr').textContent=`ב"${l.label}" צריך בדיוק ${l.q} יחידות`;return}}
     const W=wkRecW(wkDate);if(WD.skip)W.skip[WD.cid]=true;else delete W.skip[WD.cid];
+    if(WD.price!==''&&WD.price!=null&&!isNaN(+WD.price))W.price[WD.cid]=+WD.price;else delete W.price[WD.cid];
     const ad=WD.adj.filter(x=>x.p&&+x.q>0);if(ad.length)W.adj[WD.cid]=ad;else delete W.adj[WD.cid];
     const rd=WD.rem.filter(x=>x.p&&+x.q>0);if(rd.length)W.rem[WD.cid]=rd;else delete W.rem[WD.cid];
     for(const key in WD.touched){const m={};for(const p in WD.picks[key])if(+WD.picks[key][p])m[p]=+WD.picks[key][p];W.picks[key]=m}
@@ -1547,7 +1556,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
