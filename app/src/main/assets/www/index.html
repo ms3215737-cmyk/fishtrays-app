@@ -289,6 +289,10 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate21(){
+  if(S.v>=21)return;S.v=21;
+  const c=S.wk.customers.find(x=>x.name==='לעלוב');if(c)c.since='2026-11-27';
+}
 function migrate20(){
   if(S.v>=20)return;S.v=20;
   const c=S.wk.customers.find(x=>x.name==='קהל חסידים');if(c){c.debt=6734;c.debtUntil='2026-12-04'}
@@ -397,7 +401,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -688,7 +692,7 @@ const lineTxt=l=>l.t==='p'?`${l.q}× ${(prod(l.p)||{}).name||'?'}`:`${l.q} ${l.l
 
 function weekCalc(date,depth=1){
   const W=wkRec(date),skip=W.skip||{},picks=W.picks||{};
-  const custs=S.wk.customers.filter(c=>c.active!==false&&!skip[c.id]);
+  const custs=S.wk.customers.filter(c=>c.active!==false&&!skip[c.id]&&!(c.since&&date<c.since));
   const tot={},per={},flex=[];
   for(const x of Object.values(W.casual||{}))custs.push({id:'x-'+x.id,xid:x.id,casual:true,name:x.name||'מזדמן',phone:x.phone||'',address:x.address||'',note:x.note||'',disc:+x.disc||0,active:true,lines:[],prices:{},xitems:x.items||[]});
   for(const c of custs)per[c.id]={items:[],cnt:{}};
@@ -1057,7 +1061,7 @@ function drawCust(){
   const allowBox=(l,li)=>S.wk.cats.map(cat=>{const ps=S.wk.products.filter(p=>p.cat===cat);if(!ps.length)return '';
     return `<div class="mute" style="margin-top:6px">${esc(cat)} <button style="min-height:30px;padding:2px 8px" data-act="cl-cat" data-i="${li}" data-cat="${esc(cat)}">הכל</button></div><div class="allow">${ps.map(p=>`<label><input type="checkbox" data-cla="${li}" value="${esc(p.id)}" ${l.allow.includes(p.id)?'checked':''}>${esc(p.name)}</label>`).join('')}</div>`}).join('');
   $('#sheet').innerHTML=`<div class="row"><h2 style="margin:0">${C.isNew?'לקוח <em>חדש</em>':'תיק <em>לקוח</em>'}</h2><span class="sp"></span><button data-act="close" aria-label="סגור">✕</button></div>
-  <div class="fg" style="margin-top:14px"><label class="f">מחיר שבועי קבוע ₪ (ריק = לפי מוצרים)<input type="text" data-num="1" inputmode="decimal" data-cflat value="${+C.flat>0?esc(C.flat):''}" placeholder="—"></label><label class="f">או מחיר חודשי קבוע ₪<input type="text" data-num="1" inputmode="decimal" data-cflatm value="${+C.flatMonth>0?esc(C.flatMonth):''}" placeholder="—"></label><label class="f">יתרה מלפני השבוע, לא כולל<select data-cdsign><option value="1" ${(+C.debt||0)>=0?'selected':''}>חוב עבר · הלקוח חייב</option><option value="-1" ${(+C.debt||0)<0?'selected':''}>יתרת עבר לזכות הלקוח · שילם מראש</option></select></label><label class="f">סכום ₪<input type="text" data-num="1" inputmode="decimal" data-cdebt value="${+C.debt?esc(Math.abs(+C.debt)):''}" placeholder="0"><span class="mute" id="cdebtn" style="font-weight:400;font-size:13px">${esc(debtNote(C))}</span></label>${f('name','שם הלקוח')}${f('phone','טלפון','tel')}${f('address','כתובת למשלוח')}${f('contact','איש קשר')}${f('cphone','טלפון איש קשר','tel')}${f('note','הערות')}</div>
+  <div class="fg" style="margin-top:14px"><label class="f">מחיר שבועי קבוע ₪ (ריק = לפי מוצרים)<input type="text" data-num="1" inputmode="decimal" data-cflat value="${+C.flat>0?esc(C.flat):''}" placeholder="—"></label><label class="f">או מחיר חודשי קבוע ₪<input type="text" data-num="1" inputmode="decimal" data-cflatm value="${+C.flatMonth>0?esc(C.flatMonth):''}" placeholder="—"></label><label class="f">מזמין החל משישי<input type="date" data-c="since" value="${esc(C.since||'')}"></label><label class="f">יתרה מלפני השבוע, לא כולל<select data-cdsign><option value="1" ${(+C.debt||0)>=0?'selected':''}>חוב עבר · הלקוח חייב</option><option value="-1" ${(+C.debt||0)<0?'selected':''}>יתרת עבר לזכות הלקוח · שילם מראש</option></select></label><label class="f">סכום ₪<input type="text" data-num="1" inputmode="decimal" data-cdebt value="${+C.debt?esc(Math.abs(+C.debt)):''}" placeholder="0"><span class="mute" id="cdebtn" style="font-weight:400;font-size:13px">${esc(debtNote(C))}</span></label>${f('name','שם הלקוח')}${f('phone','טלפון','tel')}${f('address','כתובת למשלוח')}${f('contact','איש קשר')}${f('cphone','טלפון איש קשר','tel')}${f('note','הערות')}</div>
   <label class="row" style="margin-top:10px"><input type="checkbox" data-cact style="width:22px;min-height:22px;accent-color:#B94045" ${C.active!==false?'checked':''}> לקוח פעיל (מקבל כל שישי)</label>
   <div class="sub" style="margin-top:18px">הזמנה קבועה לכל שבוע</div>
   ${C.lines.map((l,li)=>l.t==='p'
@@ -1311,7 +1315,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1527,7 +1531,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
