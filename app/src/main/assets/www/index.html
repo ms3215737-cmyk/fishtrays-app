@@ -298,6 +298,10 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate38(){
+  if(S.v>=38)return;S.v=38;
+  for(const [n,v] of [['מגדנות אליהו',3000],['נובומינסק',1440]]){const c=S.wk.customers.find(x=>x.name===n);if(c)(c.pays??=[]).push({d:'2026-12-15',amt:v})}
+}
 function migrate37(){
   if(S.v>=37)return;S.v=37;
   // made on 14.12: 36 olive dip into the fridge
@@ -537,7 +541,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -1148,7 +1152,8 @@ function custBalance(c,wc){
   if(!c.debtUntil)return null;
   const today=ymd(new Date()),paid=S.wk.paid||{};let weeks=0;
   for(let d=c.debtUntil;d<=today;d=addDays(d,7)){if(paid[d.slice(0,7)+'|'+c.id])continue;const K=wc(d);if(K.custs.includes(c))weeks+=K.rev[c.id]||0}
-  return {debt:+c.debt||0,weeks,total:(+c.debt||0)+weeks};
+  const pd=(c.pays||[]).filter(x=>x.d>=c.debtUntil).reduce((a,x)=>a+(+x.amt||0),0);
+  return {debt:+c.debt||0,weeks,paid:pd,total:(+c.debt||0)+weeks-pd};
 }
 function custWeeks(c,wc){
   const cur=nextFri(),ds=[];for(let i=1;i<=8;i++)ds.push(addDays(cur,-7*i));
@@ -1163,7 +1168,9 @@ function vWCustomers(){
     return `<div class="card ${c.active===false?'ticket cancel':''}"><div class="row"><h3>${esc(c.name)}</h3><span class="sp"></span>${c.active===false?'<span class="badge">לא פעיל</span>':''}<button data-act="cust-price" data-id="${esc(c.id)}">מחירים</button><button data-act="cust-edit" data-id="${esc(c.id)}">עריכה</button></div>
     <div class="mute">${esc([c.phone,c.address,c.contact].filter(Boolean).join(' · ')||'חסרים טלפון וכתובת')}</div>
     ${ilist(c.lines.map(l=>l.t==='p'?{q:l.q,name:(prod(l.p)||{}).name||'?'}:{q:l.q,name:(l.label||'גמיש')+' (גמיש)'}))}${+c.flatMonth>0?`<div class="calc">מחיר חודשי קבוע ₪${esc(c.flatMonth)}</div>`:+c.flat>0?`<div class="calc">מחיר שבועי קבוע ₪${esc(c.flat)}${sp?' (מחירים מיוחדים חלים רק על תוספות)':''}</div>`:''}${sp?`<div class="calc">מחירים מיוחדים: ${esc(Object.keys(c.prices).filter(k=>prod(k)&&c.prices[k]!==''&&c.prices[k]!=null).map(k=>`${prod(k).name} ₪${c.prices[k]}`).join(' · '))}</div>`:''}${(()=>{const B=custBalance(c,wc);if(!B)return '';B.debt=+c.debt||0;
-      return `<div class="calc">${B.total<0?`<b class="ok">יתרת זכות ללקוח ${nis(-B.total)}</b>`:`<b class="${B.total>0?'red':''}">יתרה לתשלום ${nis(B.total)}</b>`} · ${pastTxt(B.debt)} ${B.debt<0?'−':'+'} שבועות מ-${esc(fdS(c.debtUntil))} שלא שולמו ${nis(B.weeks)}</div>${B.debt?`<div class="row"><span class="sp"></span><button style="min-height:36px" data-act="cust-debtpaid" data-id="${esc(c.id)}">${B.debt>0?'החוב הקודם שולם':'יתרת הזכות נוצלה'}</button></div>`:''}`})()}${c.active!==false?custWeeks(c,wc):''}</div>`}).join('')+`</div>`;
+      return `<div class="calc">${B.total<0?`<b class="ok">יתרת זכות ללקוח ${nis(-B.total)}</b>`:`<b class="${B.total>0?'red':''}">יתרה לתשלום ${nis(B.total)}</b>`} · ${pastTxt(B.debt)} ${B.debt<0?'−':'+'} שבועות מ-${esc(fdS(c.debtUntil))} ${nis(B.weeks)}${B.paid?` − תשלומים ${nis(B.paid)}`:''}</div>
+      <div class="row" style="gap:6px"><input type="text" data-num="1" inputmode="decimal" id="pay-${esc(c.id)}" placeholder="סכום ששולם ₪" aria-label="סכום ששולם" style="max-width:9em"><button style="min-height:40px" data-act="cust-pay" data-id="${esc(c.id)}">רשום תשלום</button></div>
+      ${(c.pays||[]).length?`<div class="mute" style="font-size:13px">תשלומים: ${(c.pays||[]).slice(-4).reverse().map(x=>`${esc(fdS(x.d))} ${nis(x.amt)}`).join(' · ')}</div>`:''}${B.debt?`<div class="row"><span class="sp"></span><button style="min-height:36px" data-act="cust-debtpaid" data-id="${esc(c.id)}">${B.debt>0?'החוב הקודם שולם':'יתרת הזכות נוצלה'}</button></div>`:''}`})()}${c.active!==false?custWeeks(c,wc):''}</div>`}).join('')+`</div>`;
 }
 const prodCard=([p,i])=>`<div class="card"><div class="fg">
     <label class="f">שם<input data-k="wk.products.${i}.name" value="${esc(p.name)}"></label>
@@ -1467,7 +1474,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1650,6 +1657,7 @@ document.addEventListener('click',async e=>{
   else if(a==='undeliver-week'){deliverWeek(-1);render();mark(true)}
   else if(a==='unuse-week'){useWeek(-1);render();mark(true)}
   else if(a==='wk-price'){openWeek(b.dataset.id);setTimeout(()=>{const e=$('#wprice');if(e){e.focus();e.select()}},50)}
+  else if(a==='cust-pay'){const c=cust(b.dataset.id),e=$('#pay-'+b.dataset.id),v=+(e&&e.value)||0;if(!c||!(v>0)){toast('כתבו סכום');return}(c.pays??=[]).push({d:ymd(new Date()),amt:v});if(!c.debtUntil){c.debtUntil=nextFri();c.debt=c.debt||0}render();mark(true);toast(`נרשם תשלום ${nis(v)} מ${c.name}`)}
   else if(a==='x-new')openCasual();
   else if(a==='offer-copy'){try{await navigator.clipboard.writeText(offerTxt(weekCalc(wkDate)));toast('ההודעה הועתקה')}catch(err){toast('ההעתקה נחסמה')}}
   else if(a==='lead-new')openLead();
@@ -1687,7 +1695,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
