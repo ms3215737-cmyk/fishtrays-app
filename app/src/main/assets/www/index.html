@@ -874,7 +874,7 @@ const friTime=d=>{const [hh,mm]=(S.wk.time||'08:00').split(':');const t=pd(d);t.
 const lineTxt=l=>l.t==='p'?`${l.q}× ${(prod(l.p)||{}).name||'?'}`:`${l.q} ${l.label||'גמיש'}`;
 
 function weekCalc(date,depth=1){
-  const W=wkRec(date),skip=W.skip||{},picks=W.picks||{};
+  const W=wkRec(date),skip=W.skip||{},picks=W.locked?{...(W.lockAlloc||{}),...(W.picks||{})}:(W.picks||{});
   const custs=S.wk.customers.filter(c=>c.active!==false&&!skip[c.id]&&!(c.since&&date<c.since));
   const tot={},per={},flex=[];
   for(const x of Object.values(W.casual||{}))custs.push({id:'x-'+x.id,xid:x.id,casual:true,name:x.name||'מזדמן',phone:x.phone||'',address:x.address||'',note:x.note||'',disc:+x.disc||0,active:true,lines:[],prices:{},xitems:x.items||[]});
@@ -890,7 +890,7 @@ function weekCalc(date,depth=1){
   const left=p=>Math.max(0,stockW(W,p)-(tot[p]||0));
   const mg=p=>{const x=prod(p),pr=+x.price||0;return pr?(pr-unitCost(x))/pr:0};
   for(const f of flex){const m=picks[f.key]||f.l.def;if(!ok(f,m)){auto.push(f);continue}
-    f.manual=!!picks[f.key];f.alloc={};
+    f.manual=!!(W.picks||{})[f.key];f.alloc={};
     if(!picks[f.key]&&date>='2026-12-04'){
       // default mix; anything not ready in the fridge is swapped for the allowed product with most ready stock
       const al=f.l.allow.filter(prod),want=Object.entries(m).filter(([k,q])=>+q>0),miss=[];
@@ -1055,7 +1055,7 @@ function vWDash(R){
   const PT=prodTable(R,true);
   return `<div class="dhero"><div class="row"><h2 style="margin:0;color:#fff">שישי <em style="color:#e0868a">${esc(fdS(wkDate))}</em></h2><span class="sp"></span><span style="color:#d9c08c;font-size:14px">${esc(stage)}</span></div>
   <div class="dbar"><div style="width:${td?Math.round(dn/td*100):0}%"></div></div>
-  <div class="row" style="margin-top:8px"><button data-act="wk-prev" aria-label="שבוע קודם">→</button><span class="sp"></span><span style="color:#d9c08c;font-size:13px">אספקה ${esc(S.wk.time)}</span><span class="sp"></span>${wkDate!==nextFri()?'<button data-act="wk-today">השבוע</button>':''}<button data-act="wk-next" aria-label="שבוע הבא">←</button></div></div>
+  <div class="row" style="margin-top:8px"><button data-act="wk-prev" aria-label="שבוע קודם">→</button><span class="sp"></span><span style="color:#d9c08c;font-size:13px">אספקה ${esc(S.wk.time)}${K.W.locked?' · חלוקה נעולה':''}</span><span class="sp"></span>${wkDate!==nextFri()?'<button data-act="wk-today">השבוע</button>':''}<button data-act="wk-next" aria-label="שבוע הבא">←</button></div></div>
   ${salesChart()}
   ${(()=>{const u=unitsOf(K);return `<p class="sweek">השבוע נמכרו <b>${u.n}</b> יחידות <span class="mute">· מתוכן ${u.f} סלטי דגים</span></p>`})()}
   <h2>מה <em>דחוף</em></h2>
@@ -1150,7 +1150,8 @@ function casualCard(K){const L=K.custs.filter(c=>c.casual);
   <div class="mute">${esc(c.phone)}${c.address?` · ${esc(c.address)}`:' · איסוף'}${c.note?` · ${esc(c.note)}`:''}</div>${mergedList(K.per[c.id])}<div class="row"><button data-act="x-paid" data-id="${esc(c.xid)}">${x.paid?'סמן כלא שולם':'סמן שולם'}</button><span class="sp"></span><button data-act="x-edit" data-id="${esc(c.xid)}">עריכה</button></div></details>`}).join('')||'<p class="mute">אין הזמנות מזדמנות לשבוע הזה</p>'}`}
 function vWOrders(R){
   const K=R.K,W=K.W;
-  return wnav('הזמנות')+`<p class="mute" style="margin:0 0 10px">לחיצה על לקוח פותחת את הפירוט. המשבצות הגמישות מתחלקות לבד.</p>`+S.wk.customers.filter(c=>c.active!==false).map(c=>{const sk=(W.skip||{})[c.id];
+  return wnav('הזמנות')+(W.locked?`<div class="card" style="border-top:4px solid #141414"><div class="row"><b>החלוקה נעולה</b><span class="sp"></span><button data-act="wk-unlock">שחרר נעילה</button></div><p class="mute" style="margin:4px 0 0">מלאי שתוסיף עכשיו רק יגדיל את העודף, ולא יזיז הזמנות של לקוחות.</p></div>`
+    :`<div class="row" style="margin-bottom:10px"><p class="mute" style="margin:0">לחיצה על לקוח פותחת את הפירוט. המשבצות הגמישות מתחלקות לבד לפי המקרר.</p><span class="sp"></span><button class="dark" data-act="wk-lock">נעל חלוקה</button></div>`)+S.wk.customers.filter(c=>c.active!==false).map(c=>{const sk=(W.skip||{})[c.id];
     if(sk)return `<div class="crow cancel"><b>${esc(c.name)}</b><span class="badge">לא מזמין</span><span class="sp"></span><button data-act="wk-edit" data-id="${esc(c.id)}">שינוי</button></div>`;
     const P=K.per[c.id],fl=K.flex.filter(f=>f.c===c),adj=(W.adj||{})[c.id]||[],n=P.items.reduce((a,i)=>a+i.q,0),man=fl.some(f=>f.manual);
     return `<details class="crow"><summary><b>${esc(c.name)}</b><span class="mute">${n} יח'</span>${man?'<span class="badge b-gold">ידני</span>':''}${adj.length?'<span class="badge b-gold">+תוספת</span>':''}${((W.rem||{})[c.id]||[]).length?'<span class="badge b-bad">−הורדה</span>':''}${(W.price||{})[c.id]!=null?'<span class="badge b-gold">סכום מיוחד</span>':''}<span class="sp"></span><b class="nw">${nis(K.rev[c.id])}</b></summary>
@@ -1727,6 +1728,8 @@ document.addEventListener('click',async e=>{
     p.stock=Math.round(((+p.stock||0)+q)*1000)/1000;(S.wk.made??=[]).push({id:uid(),d:ymd(new Date()),p:p.id,q});mark(true);render();MD.q='';drawMade();toast(`נוספו ${q} ${p.name} למקרר`)}
   else if(a==='made-undo'){const L=S.wk.made||[],i=L.findIndex(x=>x.id===b.dataset.id);if(i>=0){const x=L[i],p=prod(x.p);if(p)p.stock=Math.round(((+p.stock||0)-x.q)*1000)/1000;L.splice(i,1);mark(true);render();drawMade();toast('בוטל')}}
   else if(a==='cl-resume'){delete C.lines[+b.dataset.i].until;drawCust()}
+  else if(a==='wk-lock'){const K=weekCalc(wkDate),W=wkRecW(wkDate),L={};for(const f of K.flex)if(Object.keys(f.alloc||{}).length)L[f.key]={...f.alloc};W.lockAlloc=L;W.locked=true;render();mark(true);toast('החלוקה ננעלה')}
+  else if(a==='wk-unlock'){const W=wkRecW(wkDate);delete W.locked;delete W.lockAlloc;render();mark(true);toast('הנעילה שוחררה. החלוקה מתעדכנת שוב לפי המקרר')}
   else if(a==='x-new')openCasual();
   else if(a==='offer-copy'){try{await navigator.clipboard.writeText(offerTxt(weekCalc(wkDate)));toast('ההודעה הועתקה')}catch(err){toast('ההעתקה נחסמה')}}
   else if(a==='lead-new')openLead();
