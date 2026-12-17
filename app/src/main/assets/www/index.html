@@ -930,6 +930,15 @@ function weekCalc(date,depth=1){
       continue}
     let mq=+f.l.q||0;
     const one=p=>{f.alloc[p]=(f.alloc[p]||0)+1;tot[p]=(tot[p]||0)+1;cnt[p]=(cnt[p]||0)+1;mq--};
+    if(f.l.last&&date>='2026-12-18'&&mq>0){
+      // leftover lines (e.g. 6 + 6): each line one type, different from this customer's other lines;
+      // mixed only when no single type has enough left in the fridge
+      const other=p=>{const u=(used[f.c.id]||{})[p];return !!u&&[...u].some(o=>o!==f.li)};
+      const full=al.filter(p=>!other(p)&&left(p)>=mq).sort((a,b)=>left(b)-left(a));
+      if(full.length){const p=full[0];while(mq>0)one(p)}
+      else{for(const p of al.filter(p=>left(p)>0).sort((a,b)=>other(a)-other(b)||left(b)-left(a))){let t=Math.min(mq,left(p));while(t-->0)one(p);if(!mq)break}
+        if(mq>0){const p=[...al].sort((a,b)=>other(a)-other(b)||((f.alloc[b]||0)>0)-((f.alloc[a]||0)>0)||mg(b)-mg(a))[0];while(mq>0)one(p)}}
+    }
     if(date>='2026-12-11'){
       // required units first (e.g. at least one herring + one herring or salmon), fridge first, a new type when possible
       for(const pt of f.l.parts||[])for(let i=0;i<(+pt.q||0)&&mq>0;i++){const a2=(pt.allow||al).filter(prod);if(!a2.length)break;
