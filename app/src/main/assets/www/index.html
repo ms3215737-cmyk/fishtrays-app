@@ -298,6 +298,17 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate47(){
+  if(S.v>=47)return;S.v=47;
+  // 11.12: all 30 fish salads were the kiddush; Noam himself got only regular salads for 140
+  const W=S.wk.weeks['2026-12-11'];if(!W)return;const n=S.wk.customers.find(c=>c.name==='נועם אלימלך');if(!n)return;
+  W.offLines??={};n.lines.forEach((l,li)=>{if(l.t==='f')W.offLines[n.id+'|'+li]=true});
+  const k=(W.casual||{})['kiddush1112'];if(!k)return;
+  const P=x=>(S.wk.products.find(p=>p.name===x)||{}).id,add=(id,q)=>{if(!id)return;const it=k.items.find(i=>i.p===id);if(it)it.q+=q;else k.items.push({p:id,q})};
+  // Noam's default 10: 2 spicy, 2 vegetables, 2 green onion herring, 1 mayo herring, 1 salmon, 2 spicy tuna
+  for(const [x,q] of [['ספייסי הרינג',2],['הרינג בירקות',2],['הרינג בצל ירוק',2],['הרינג מיונז',1],['סלמון בירקות',1],['ספייסי טונה',2]])add(P(x),q);
+  k.note='30 סלטי דגים 750 + 20 כבד 700';
+}
 function migrate46(){
   if(S.v>=46)return;S.v=46;
   // 11.12 kiddush: move it from Noam to its own order, paid by the sponsor (700 liver + 750 herring)
@@ -600,7 +611,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -898,7 +909,7 @@ function weekCalc(date,depth=1){
   const used={};const mark1=(c,p,li)=>{if(li==null)return;((used[c.id]??={})[p]??=new Set()).add(li)};
   const add=(c,p,q,lab,li)=>{if(!prod(p)||!q)return;tot[p]=(tot[p]||0)+q;const P=per[c.id];P.items.push({p,q,lab});P.cnt[p]=(P.cnt[p]||0)+q;mark1(c,p,li)};
   for(const c of custs){
-    c.lines.forEach((l0,li)=>{if(l0.until&&date>=l0.until)return;const l=l0.from&&date<l0.from&&l0.prev?l0.prev:l0;if(l.t==='p')add(c,l.p,+l.q||0,undefined,li);else flex.push({c,l,li,key:c.id+'|'+li})});
+    c.lines.forEach((l0,li)=>{if(l0.until&&date>=l0.until)return;if((W.offLines||{})[c.id+'|'+li])return;const l=l0.from&&date<l0.from&&l0.prev?l0.prev:l0;if(l.t==='p')add(c,l.p,+l.q||0,undefined,li);else flex.push({c,l,li,key:c.id+'|'+li})});
     for(const a of (W.adj||{})[c.id]||[])add(c,a.p,+a.q||0,'תוספת השבוע');
     if(c.casual)for(const it of c.xitems)add(c,it.p,+it.q||0)}
   const ok=(f,m)=>{if(!m)return false;let s=0;for(const k in m){if(+m[k]&&!f.l.allow.includes(k))return false;s+=+m[k]||0}return s===(+f.l.q||0)};
@@ -1556,7 +1567,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1786,7 +1797,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
