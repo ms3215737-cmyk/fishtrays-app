@@ -919,7 +919,9 @@ function weekCalc(date,depth=1){
   const ok=(f,m)=>{if(!m)return false;let s=0;for(const k in m){if(+m[k]&&!f.l.allow.includes(k))return false;s+=+m[k]||0}return s===(+f.l.q||0)};
   const auto=[];
   const left=p=>Math.max(0,stockW(W,p)-(tot[p]||0));
-  const uf=p=>(prod(p)||{}).useFirst&&left(p)>0?1:0;
+  const d7=(()=>{const d=new Date(date);d.setDate(d.getDate()-7);return ymd(d)})(),fresh={};for(const m of S.wk.made||[])if(m.d>d7&&m.d<=date)fresh[m.p]=(fresh[m.p]||0)+(+m.q||0);
+  // 2 = short shelf life (salmon) first, 1 = boxes left from last week, then the rest
+  const uf=p=>left(p)<=0?0:(prod(p)||{}).useFirst?2:left(p)>(fresh[p]||0)?1:0;
   const mg=p=>{const x=prod(p),pr=+x.price||0;return pr?(pr-unitCost(x))/pr:0};
   for(const f of flex){const m=picks[f.key]||f.l.def;if(!ok(f,m)){auto.push(f);continue}
     f.manual=!!(W.picks||{})[f.key];f.alloc={};
