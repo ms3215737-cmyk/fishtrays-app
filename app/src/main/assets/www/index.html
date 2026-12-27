@@ -298,6 +298,10 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate52(){
+  if(S.v>=52)return;S.v=52;
+  for(const [id,w] of [['r1',3],['r3',3],['r2',3],['r4',2],['r5',3]]){const p=S.wk.products.find(x=>x.id===id);if(p)p.life=w}
+}
 function migrate51(){
   if(S.v>=51)return;S.v=51;
   for(const [id,q] of [['f2',22],['f3',21]]){const p=S.wk.products.find(x=>x.id===id);if(!p)continue;p.stock=(+p.stock||0)+q;(S.wk.made??=[]).push({id:'m51'+id,d:'2026-12-27',p:id,q})}
@@ -635,7 +639,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -910,6 +914,10 @@ const ymd=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
 const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const nextFri=()=>{const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7));return ymd(d)};
 const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
+function batches(p){let r=Math.max(0,+p.stock||0);const L=(S.wk.made||[]).filter(m=>m.p===p.id).sort((a,b)=>a.d<b.d?1:-1),o=[];
+  for(const m of L){if(r<=0)break;const t=Math.min(r,+m.q||0);if(t>0){o.push({d:m.d,q:t});r-=t}}
+  if(r>0)o.push({d:addDays(S.wk.countAt||ymd(new Date()),-7),q:r,est:true});return o.reverse()}
+const expOf=p=>{const lf=+p.life||0;return lf?batches(p).map(b=>({...b,exp:addDays(b.d,lf*7)})):[]};
 const fdD=s=>pd(s).toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'numeric'});
 const fdS=s=>pd(s).toLocaleDateString('he-IL',{day:'numeric',month:'numeric'});
 const fridays=ym=>{const [y,m]=ym.split('-').map(Number);const out=[],d=new Date(y,m-1,1);while(d.getMonth()===m-1){if(d.getDay()===5)out.push(ymd(d));d.setDate(d.getDate()+1)}return out};
@@ -941,7 +949,11 @@ function weekCalc(date,depth=1){
   const left=p=>Math.max(0,stockW(W,p)-(tot[p]||0));
   const d7=(()=>{const d=new Date(date);d.setDate(d.getDate()-7);return ymd(d)})(),fresh={};for(const m of S.wk.made||[])if(m.d>d7&&m.d<=date)fresh[m.p]=(fresh[m.p]||0)+(+m.q||0);
   // 2 = short shelf life (salmon) first, 1 = boxes left from last week, then the rest
-  const uf=p=>left(p)<=0?0:(prod(p)||{}).useFirst?2:left(p)>(fresh[p]||0)?1:0;
+  // 3 = short shelf life (salmon); products with a shelf life: 2 = expires before next Friday, 1 = within two weeks;
+  // others: 1 = boxes left from last week
+  const BT={},dd=e=>(pd(e)-pd(date))/864e5;
+  const exp=p=>{const x=prod(p);const b=BT[p]??=expOf(x);let c=(tot[p]||0)+(+x.hold||0);for(const y of b){if(c<y.q)return y.exp;c-=y.q}return null};
+  const uf=p=>{if(left(p)<=0)return 0;const x=prod(p)||{};if(x.useFirst)return 3;if(+x.life){const e=exp(p);if(!e)return 0;const n=dd(e);return n<7?2:n<14?1:0}return left(p)>(fresh[p]||0)?1:0};
   const mg=p=>{const x=prod(p),pr=+x.price||0;return pr?(pr-unitCost(x))/pr:0};
   for(const f of flex){const m=picks[f.key]||f.l.def;if(!ok(f,m)){auto.push(f);continue}
     f.manual=!!(W.picks||{})[f.key];f.alloc={};
@@ -950,7 +962,7 @@ function weekCalc(date,depth=1){
       const al=f.l.allow.filter(prod),want=Object.entries(m).filter(([k,q])=>+q>0),miss=[];
       for(const [k,q] of want){const have=Math.min(+q,left(k));if(have){f.alloc[k]=(f.alloc[k]||0)+have;tot[k]=(tot[k]||0)+have}if(+q>have)miss.push([k,+q-have])}
       for(const [k,q] of miss)for(let i=0;i<q;i++){
-        const alt=al.filter(p=>left(p)>0).sort((a,b)=>uf(b)-uf(a)||left(b)-left(a)||mg(b)-mg(a))[0]||k;
+        const us=p=>+(prod(p)||{}).life?0:uf(p),alt=al.filter(p=>left(p)>0).sort((a,b)=>us(b)-us(a)||left(b)-left(a)||mg(b)-mg(a))[0]||k;
         f.alloc[alt]=(f.alloc[alt]||0)+1;tot[alt]=(tot[alt]||0)+1}
       for(const k in f.alloc){tot[k]-=f.alloc[k];add(f.c,k,f.alloc[k],f.l.label,f.li)}
       f.swapped=miss.length>0;continue}
@@ -967,7 +979,7 @@ function weekCalc(date,depth=1){
       // lines served at different meals (dupWith) may share a type
       const dw=(l,o)=>(l.dupWith||[]).includes(o),clash=p=>{const u=(used[f.c.id]||{})[p];if(!u)return 0;for(const o of u)if(!(o!==f.li&&(dw(f.l,o)||dw(f.c.lines[o]||{},f.li))))return 1;return 0};
       // best fit: a type whose fridge stock covers the part with the least left over; else the most stock
-      let curQ=0;const bf=date>='2026-12-11',key=p=>{const L=left(p),fit=bf&&curQ>0&&L>=curQ;return [clash(p),-uf(p),bf?(fit?0:1):0,bf?(fit?L-curQ:-L):-L,p===last?1:0,-mg(p)]};
+      let curQ=0;const bf=date>='2026-12-11',key=p=>{const L=left(p),fit=bf&&curQ>0&&L>=curQ;return [clash(p),-(bf&&!fit?0:uf(p)),bf?(fit?0:1):0,bf?(fit?L-curQ:-L):-L,p===last?1:0,-mg(p)]};
       const cmp=(a,b)=>{const A=key(a),B=key(b);for(let i=0;i<A.length;i++)if(A[i]!==B[i])return A[i]-B[i];return 0};
       // a line can be split into parts (e.g. 3 of one non-mayo herring + 1 free); each part is a single type
       const lq=+f.l.q||0,parts=(f.l.parts||[]).filter(x=>+x.q>0);
@@ -1172,7 +1184,9 @@ function surplus(K){const o={};for(const p of S.wk.products){const v=stockW(K.W,
 let CNT={};
 function vWCount(){
   const since=S.wk.countAt||'',fr={};for(const m of S.wk.made||[]){const d=new Date(nextFri());d.setDate(d.getDate()-7);if(m.d>ymd(d)&&m.d>=since)fr[m.p]=(fr[m.p]||0)+(+m.q||0)}
-  const split=p=>{const st=Math.max(0,+p.stock||0),nw=Math.min(st,fr[p.id]||0),old=st-nw;return nw&&old?` <span class="mute" style="font-size:12px">· ישן ${num(old)}, חדש ${num(nw)}</span>`:nw?` <span class="mute" style="font-size:12px">· כולם חדשים</span>`:''};
+  const nf=nextFri(),xp=p=>{const b=expOf(p);if(!b.length)return '';const bad=b.filter(x=>x.exp<nf).reduce((a,x)=>a+x.q,0),e=b[0].exp;
+    return bad?` <b style="color:#B94045;font-size:12px">· ${num(bad)} יפוגו לפני שישי</b>`:` <span class="mute" style="font-size:12px">· תוקף ${esc(fdS(e))}${b[0].est?'?':''}</span>`};
+  const split=p=>xp(p)+(()=>{const st=Math.max(0,+p.stock||0),nw=Math.min(st,fr[p.id]||0),old=st-nw;return nw&&old?` <span class="mute" style="font-size:12px">· ישן ${num(old)}, חדש ${num(nw)}</span>`:nw?` <span class="mute" style="font-size:12px">· כולם חדשים</span>`:''})();
   const last=S.wk.countAt?`ספירה אחרונה: ${esc(fdS(S.wk.countAt))}`:'עוד לא נעשתה ספירה';
   const n=Object.keys(CNT).length,tot=S.wk.products.reduce((a,p)=>a+Math.max(0,+p.stock||0),0);
   return `<div class="row"><h2 style="margin:0">מלאי <em>במקרר</em></h2><span class="sp"></span><span class="mute">${last}</span></div>
@@ -1311,6 +1325,7 @@ const prodCard=([p,i])=>`<div class="card"><div class="fg">
     <label class="f">גודל קופסה (מ"ל)<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.ml" value="${esc(pml(p))}"></label>
     <label class="f">מוכן במקרר (יח')<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.stock" value="${esc(p.stock||0)}"></label>
     <label class="row" style="gap:8px;margin:4px 0"><input type="checkbox" data-puf="${i}" ${p.useFirst?'checked':''} style="width:20px;min-height:20px;accent-color:#B94045"> להוציא ראשון (תפוגה קצרה)</label>
+    <label class="row" style="gap:8px;margin:4px 0">חיי מדף <input type="text" inputmode="numeric" data-num="1" data-plife="${i}" value="${esc(p.life||'')}" placeholder="—" style="width:60px;text-align:center"> שבועות</label>
     <label class="f">שמור במקרר להזמנה מיוחדת (יח')<input type="text" data-num="1" inputmode="numeric" data-k="wk.products.${i}.hold" value="${+p.hold>0?esc(p.hold):''}" placeholder="0"></label>
     <label class="f">קבוצת תחליפים<input data-k="wk.products.${i}.grp" value="${esc(p.grp||'')}" placeholder="למשל: הרינג לבן"></label>
     <label class="f">כמה קופסאות יוצאות מסיר אחד<input type="text" data-num="1" inputmode="numeric" data-pb="${i}" value="${+p.batch>0?esc(p.batch):''}" placeholder="ריק = מתכון לקופסה אחת"></label></div>
@@ -1606,7 +1621,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1670,6 +1685,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.pq){const [i,j]=t.dataset.pq.split('.'),p=S.wk.products[+i],b=+p.batch||1,mt=find('materials',p.mats[+j].m);p.mats[+j].q=Math.round((+t.value||0)/b/(mt?wf(mt):1)*1e6)/1e6;mark(false);refreshKpis();liveCosts();return}
   if(t.dataset.pb)return;
   if(t.dataset.puf!=null&&t.dataset.puf!==''){const p=S.wk.products[+t.dataset.puf];if(p){p.useFirst=t.checked;mark(true);refreshKpis()}return}
+  if(t.dataset.plife!=null&&t.dataset.plife!==''){const p=S.wk.products[+t.dataset.plife];if(p){const v=+t.value||0;if(v>0)p.life=v;else delete p.life;mark(true)}return}
   if(t.dataset.md&&MD){MD[t.dataset.md]=t.value;return}
   if(t.dataset.ld&&LD){LD[t.dataset.ld]=t.value;return}
   if(t.dataset.x&&X){X[t.dataset.x]=t.dataset.x==='disc'?(+t.value||0):t.value;
@@ -1839,7 +1855,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
