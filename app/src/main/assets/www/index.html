@@ -298,6 +298,13 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate50(){
+  if(S.v>=50)return;S.v=50;
+  // fridge count Sunday 27.12; every other salad is 0
+  const C={'f4':26,'f1':25,'f2':11,'f7':18,'f3':8,'f12':1,'f9':18,'r5':3,'r2':5,'r3':25,'r1':12};
+  for(const p of S.wk.products)if(p.id in C)p.stock=C[p.id];else if(p.cat==='סלטי דגים'||p.cat==='סלטים רגילים')p.stock=0;
+  S.wk.countAt='2026-12-27';
+}
 function migrate49(){
   if(S.v>=49)return;S.v=49;
   // 20 eggplant-in-mayo made last week but not recorded; 5 went out on 18.12 (Yismach 2, Noam 1, Hasidim 2)
@@ -624,7 +631,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -1153,11 +1160,21 @@ function saveLead(){const x={...LD};if(!x.name.trim()){toast('כתבו שם');re
   const L=leadsAll(),i=L.findIndex(l=>l.id===x.id);if(i>=0)L[i]=x;else L.push(x);return x}
 
 function stockW(W,pid){const x=prod(pid)||{};let v=(+x.stock||0)-(+x.hold||0);for(const t of Object.values((W&&W.took)||{}))v+=+t[pid]||0;return v}
-function takeOut(K,cid){const W=wkRecW(wkDate),P=K.per[cid];if(!P)return;W.took??={};const t={};
+function takeOut(K,cid){const W=wkRecW(wkDate),P=K.per[cid];if(!P)return;W.took??={};const t={};if(S.wk.countAt&&wkDate<S.wk.countAt){W.took[cid]=t;return}
   const m=merged(P);for(const k in m){const p=prod(k);if(!p)continue;const d=Math.min(m[k],Math.max(0,+p.stock||0));if(d>0){p.stock=Math.round(((+p.stock||0)-d)*1000)/1000;t[k]=d}}
   W.took[cid]=t}
-function putBack(cid){const W=wkRecW(wkDate),t=(W.took||{})[cid];if(!t)return;for(const k in t){const p=prod(k);if(p)p.stock=Math.round(((+p.stock||0)+t[k])*1000)/1000}delete W.took[cid]}
+function putBack(cid){const W=wkRecW(wkDate),t=(W.took||{})[cid];if(!t)return;if(S.wk.countAt&&wkDate<S.wk.countAt){delete W.took[cid];return}for(const k in t){const p=prod(k);if(p)p.stock=Math.round(((+p.stock||0)+t[k])*1000)/1000}delete W.took[cid]}
 function surplus(K){const o={};for(const p of S.wk.products){const v=stockW(K.W,p.id)-(K.tot[p.id]||0);if(v>0)o[p.id]=v}return o}
+let CNT={};
+function vWCount(){
+  const last=S.wk.countAt?`ספירה אחרונה: ${esc(fdS(S.wk.countAt))}`:'עוד לא נעשתה ספירה';
+  const n=Object.keys(CNT).length,tot=S.wk.products.reduce((a,p)=>a+Math.max(0,+p.stock||0),0);
+  return `<div class="row"><h2 style="margin:0">מלאי <em>במקרר</em></h2><span class="sp"></span><span class="mute">${last}</span></div>
+  <p class="mute" style="margin:6px 0 12px">כמה קופסאות יש במקרר ברגע זה, בלי קשר להזמנות. סופרים, מתקנים את מה שלא מתאים ושומרים. מסירות של שבועות שלפני הספירה כבר לא יורידו מהמלאי.</p>
+  <div class="kpis" style="margin-bottom:12px"><div class="kpi"><b>${num(tot)}</b><span>קופסאות במקרר</span></div></div>
+  <div class="grid2">${S.wk.cats.map(cat=>{const ps=S.wk.products.filter(p=>p.cat===cat);if(!ps.length)return '';
+    return `<div class="card"><h3>${esc(cat)} · ${num(ps.reduce((a,p)=>a+Math.max(0,+p.stock||0),0))}</h3>${ps.map(p=>`<div class="mini" style="grid-template-columns:minmax(0,1fr) 90px;align-items:center"><span>${esc(p.name)}</span><input type="text" inputmode="numeric" data-num="1" data-cnt="${esc(p.id)}" value="${esc(p.id in CNT?CNT[p.id]:num(Math.max(0,+p.stock||0)))}" style="text-align:center${p.id in CNT?';border-color:#B94045':''}"></div>`).join('')}</div>`}).join('')}</div>
+  <div class="row" style="margin-top:12px;position:sticky;bottom:8px"><span class="sp"></span>${n?`<button data-act="cnt-cancel">בטל שינויים</button>`:''}<button class="pri" data-act="cnt-save">שמור ספירה${n?` · ${n} שינויים`:''}</button></div>`}
 function vWFridge(R){
   const K=R.K,sp=surplus(K),ids=Object.keys(sp),u=ids.reduce((a,k)=>a+sp[k],0),val=ids.reduce((a,k)=>a+sp[k]*(+prod(k).price||0),0),cost=ids.reduce((a,k)=>a+sp[k]*unitCost(prod(k)),0);
   const short=S.wk.products.filter(p=>(K.tot[p.id]||0)>(+p.stock||0)&&(+p.stock||0)>0);
@@ -1547,7 +1564,7 @@ function netCard(ym){
 
 let tab='dash';
 const PT=[['dash','סיכום'],['orders','הזמנות'],['prod','ייצור וחומרי גלם'],['kitchen',"צ'ק ליסט מטבח"],['delivery','משלוחים'],['setup','הגדרות']];
-const WT=[['w-dash','השבוע'],['w-prod','ייצור'],['w-orders','הזמנות'],['w-delivery','משלוחים'],['w-fridge','עודף במקרר'],['w-buys','מלאי'],['w-billing','כספים'],['w-customers','לקוחות'],['w-leads','לידים'],['w-setup','הגדרות']];
+const WT=[['w-dash','השבוע'],['w-prod','ייצור'],['w-orders','הזמנות'],['w-delivery','משלוחים'],['w-count','מלאי במקרר'],['w-fridge','עודף במקרר'],['w-buys','מלאי'],['w-billing','כספים'],['w-customers','לקוחות'],['w-leads','לידים'],['w-setup','הגדרות']];
 const isWk=()=>tab.startsWith('w-');
 function refreshKpis(){if(isWk())wkpis(wcalc(wkDate));else kpis(calc())}
 function render(){
@@ -1561,7 +1578,7 @@ function render(){
   document.querySelectorAll('#modes a').forEach(a=>a.classList.toggle('on',(a.dataset.mode==='w')===wk));
   $('#tabs').innerHTML=(wk?WT:PT).map(([k,l])=>`<a href="#${k}" class="${k===t?'on':''}">${l}</a>`).join('');
   const y=scrollY;
-  if(wk){const R=wcalc(wkDate);wkpis(R);$('#main').innerHTML=({'w-dash':vWDash,'w-orders':vWOrders,'w-prod':vWProd,'w-delivery':vWDelivery,'w-billing':vWBilling,'w-buys':vWBuys,'w-customers':vWCustomers,'w-setup':vWSetup,'w-fridge':vWFridge,'w-leads':vWLeads})[t](R)}
+  if(wk){const R=wcalc(wkDate);wkpis(R);$('#main').innerHTML=({'w-dash':vWDash,'w-orders':vWOrders,'w-prod':vWProd,'w-delivery':vWDelivery,'w-billing':vWBilling,'w-buys':vWBuys,'w-customers':vWCustomers,'w-setup':vWSetup,'w-fridge':vWFridge,'w-count':vWCount,'w-leads':vWLeads})[t](R)}
   else{const R=calc();kpis(R);$('#main').innerHTML=({dash:vDash,orders:vOrders,prod:vProd,kitchen:vKitchen,delivery:vDelivery,setup:vSetup})[t](R);if(t==='orders')listOrders()}
   scrollTo(0,y);
 }
@@ -1583,7 +1600,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1640,6 +1657,7 @@ function liveCosts(){document.querySelectorAll('[data-tc]').forEach(el=>{const t
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.dataset&&t.dataset.num&&/[^0-9.\-]/.test(t.value)){const p=t.selectionStart;t.value=t.value.replace(/,/g,'.').replace(/[^0-9.\-]/g,'');try{t.setSelectionRange(p,p)}catch(err){}}
+  if(t.dataset&&t.dataset.cnt){CNT[t.dataset.cnt]=t.value;t.style.borderColor='#B94045';const b=document.querySelector('[data-act="cnt-save"]');if(b)b.textContent=`שמור ספירה · ${Object.keys(CNT).length} שינויים`;return}
   if(t.id==='fq'){fq=t.value;listOrders();return}
   if(t.dataset.d){D[t.dataset.d]=t.dataset.num?+t.value:t.value;if(t.dataset.d==='paid'){drawSheet();return}$('#dtot').innerHTML=dtot();return}
   if(t.dataset.di){D.items[+t.dataset.di][t.dataset.df]=t.dataset.df==='q'?+t.value:t.value;$('#dtot').innerHTML=dtot();return}
@@ -1772,6 +1790,8 @@ document.addEventListener('click',async e=>{
   else if(a==='made-new')openMade(b.dataset.id);
   else if(a==='made-add'){const q=Math.round(+MD.q||0),p=prod(MD.p);if(!p||!(q>0)){toast('בחרו מוצר וכמות');return}
     p.stock=Math.round(((+p.stock||0)+q)*1000)/1000;(S.wk.made??=[]).push({id:uid(),d:ymd(new Date()),p:p.id,q});mark(true);render();MD.q='';drawMade();toast(`נוספו ${q} ${p.name} למקרר`)}
+  else if(a==='cnt-save'){let ch=0;for(const id in CNT){const p=prod(id),v=Math.max(0,+CNT[id]||0);if(p&&v!==(+p.stock||0)){p.stock=v;ch++}}CNT={};S.wk.countAt=ymd(new Date());mark(true);render();toast(ch?`המלאי עודכן · ${ch} מוצרים`:'הספירה נשמרה')}
+  else if(a==='cnt-cancel'){CNT={};render()}
   else if(a==='made-undo'){const L=S.wk.made||[],i=L.findIndex(x=>x.id===b.dataset.id);if(i>=0){const x=L[i],p=prod(x.p);if(p)p.stock=Math.round(((+p.stock||0)-x.q)*1000)/1000;L.splice(i,1);mark(true);render();drawMade();toast('בוטל')}}
   else if(a==='cl-resume'){delete C.lines[+b.dataset.i].until;drawCust()}
   else if(a==='wk-lock'){const K=weekCalc(wkDate),W=wkRecW(wkDate),L={};for(const f of K.flex)if(Object.keys(f.alloc||{}).length)L[f.key]={...f.alloc};W.lockAlloc=L;W.locked=true;render();mark(true);toast('החלוקה ננעלה')}
@@ -1813,7 +1833,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
