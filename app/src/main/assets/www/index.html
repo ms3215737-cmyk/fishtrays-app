@@ -1126,7 +1126,7 @@ function vWDash(R){
   ${(()=>{const now=nextFri(),past=wkDate<now,u=unitsOf(K,past),a=unitsOf(K),nd=K.custs.filter(c=>!(K.W.deliv||{})[c.id]&&K.per[c.id].items.some(i=>i.q>0)).map(c=>c.name);
     return `<p class="sweek">${past?`בשבוע של ${esc(fdS(wkDate))} נמסרו`:wkDate===now?'השבוע מוזמנות':`בשבוע של ${esc(fdS(wkDate))} מוזמנות`} <b>${u.n}</b> יחידות <span class="mute">· מתוכן ${u.f} סלטי דגים</span></p>${past&&a.n>u.n?`<p class="mute" style="margin:-6px 0 10px;font-size:13px">עוד ${a.n-u.n} יחידות בהזמנות שלא סומנו "נמסר": ${esc(nd.join(', '))}</p>`:''}`})()}
   <h2>מה <em>דחוף</em></h2>
-  <div class="dtiles">${tile('#w-buys',low.length,'חומרי גלם חסרים','#B94045')}${tile('#w-billing',up.length,'לקוחות שעוד לא שילמו','#9c7633')}${tile('#w-fridge',su,'יחידות עודף במקרר','#2f7a3d')}${tile('#w-leads',ld.length,'לידים לטפל בהם היום','#141414')}</div>
+  <div class="dtiles">${tile('#w-buys',low.length,'חומרי גלם חסרים','#B94045')}${tile('#w-debts',up.length,'לקוחות שעוד לא שילמו','#9c7633')}${tile('#w-fridge',su,'יחידות עודף במקרר','#2f7a3d')}${tile('#w-leads',ld.length,'לידים לטפל בהם היום','#141414')}</div>
   ${noMats.length||skipped.length?`<ul class="alerts" style="margin-top:12px">${noMats.length?`<li><a class="l" href="#w-setup">בלי מתכון: ${esc(noMats.slice(0,5).map(p=>p.name).join(', '))}</a></li>`:''}${skipped.length?`<li>לא מזמינים השבוע: ${esc(skipped.map(c=>c.name).join(', '))}</li>`:''}</ul>`:''}
   <h2>קידום <em>מכירות</em></h2>
   <div class="grid2"><div class="card"><h3>למכור את העודף · ${su} יח'</h3>
@@ -1290,6 +1290,42 @@ function vWBilling(){
   ${(()=>{const d=S.wk.customers.reduce((a,c)=>a+Math.max(0,+c.debt||0),0),cr=S.wk.customers.reduce((a,c)=>a+Math.max(0,-(+c.debt||0)),0);return (d>0?`<p class="red"><b>חובות עבר פתוחים: ${nis(d)}</b> <span class="mute">(מעבר לחשבון החודשי. מעדכנים בתיק הלקוח)</span></p>`:'')+(cr>0?`<p class="ok"><b>יתרות זכות של לקוחות: ${nis(cr)}</b> <span class="mute">(שולם מראש, יורד מהחשבון)</span></p>`:'')})()}
   <p class="mute">"שלח חשבון" פותח וואטסאפ עם פירוט לפי שבועות. צריך מספר טלפון בתיק הלקוח.</p>`;
 }
+/* debts: one card per person. regular customers and casual orders with the same name are merged */
+const nkey=n=>String(n||'').trim().replace(/\s+/g,' ');
+function debtBook(){
+  const today=ymd(new Date()),KC={},wc=d=>KC[d]??=weekCalc(d),paid=S.wk.paid||{},M={};
+  const ent=n=>M[nkey(n)]??={name:nkey(n),c:null,rows:[],xs:[],total:0,phone:''};
+  for(const c of S.wk.customers){if(!c.debtUntil&&!(+c.debt))continue;const e=ent(c.name);e.c=c;e.phone=c.phone||c.cphone||'';
+    const from=c.debtUntil||nextFri();if(+c.debt)e.rows.push({t:+c.debt>0?`חוב עבר, עד ${fdS(from)}`:`יתרת זכות, עד ${fdS(from)}`,v:+c.debt});
+    for(let d=from;d<=today;d=addDays(d,7)){if(paid[d.slice(0,7)+'|'+c.id])continue;const K=wc(d);if(K.custs.includes(c)&&K.rev[c.id])e.rows.push({t:`שישי ${fdS(d)}`,v:K.rev[c.id],d})}
+    for(const x of (c.pays||[]).filter(x=>x.d>=from))e.rows.push({t:`שולם ${fdS(x.d)}${x.note?' · '+x.note:''}`,v:-(+x.amt||0),pay:true})}
+  for(const d of Object.keys(S.wk.weeks).sort()){if(d>today)continue;const W=S.wk.weeks[d];
+    for(const x of Object.values(W.casual||{})){if(x.paid||!x.name)continue;const K=wc(d),v=(K.rev['x-'+x.id]||0)-(+x.paidAmt||0);if(v<=0)continue;
+      const e=ent(x.name);if(!e.phone)e.phone=x.phone||'';e.xs.push({d,id:x.id,v,part:+x.paidAmt||0})}}
+  for(const e of Object.values(M))e.total=Math.round((e.rows.reduce((a,r)=>a+r.v,0)+e.xs.reduce((a,x)=>a+x.v,0))*100)/100;
+  return Object.values(M).filter(e=>e.total!==0||e.xs.length).sort((a,b)=>b.total-a.total);
+}
+function debtText(e){return `${e.name} · פירוט חוב\n`+e.rows.map(r=>`${r.t}: ${nis(r.v)}`).concat(e.xs.map(x=>`הזמנה ${fdS(x.d)}: ${nis(x.v)}${x.part?` (שולם חלקית ${nis(x.part)})`:''}`)).join('\n')+`\nסה"כ לתשלום: ${nis(e.total)}\nprimêro · תודה!`}
+function vWDebts(){
+  const L=debtBook(),open=L.filter(e=>e.total>0),tot=open.reduce((a,e)=>a+e.total,0),cr=L.filter(e=>e.total<0);
+  const card=(e,i)=>`<details class="card" style="padding:12px 14px"><summary class="row" style="cursor:pointer;list-style:none"><b style="font-size:17px">${esc(e.name)}</b>${e.c?'':' <span class="mute" style="font-size:12px">מזדמן</span>'}<span class="sp"></span><b class="${e.total>0?'red':'ok'}" style="font-size:18px">${e.total<0?'זכות '+nis(-e.total):nis(e.total)}</b></summary>
+    <div class="ilist" style="grid-template-columns:minmax(0,1fr) auto auto;margin-top:10px">${e.rows.map(r=>`<span${r.pay?' class="ok"':''}>${esc(r.t)}</span><span class="nw ${r.pay?'ok':''}">${r.v<0?'−'+nis(-r.v):nis(r.v)}</span><span></span>`).join('')}
+    ${e.xs.map(x=>`<span>הזמנה מזדמנת ${esc(fdS(x.d))}${x.part?` <span class="mute">· שולם חלקית ${nis(x.part)}</span>`:''}</span><span class="nw">${nis(x.v)}</span><button class="x" style="min-height:32px" data-act="dbt-x" data-w="${esc(x.d)}" data-id="${esc(x.id)}">שולם</button>`).join('')}</div>
+    <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><input id="dbp-${i}" type="text" inputmode="decimal" data-num="1" placeholder="סכום ששולם" style="width:120px">
+    <button class="dark" data-act="dbt-pay" data-i="${i}">רשום תשלום</button>${e.total>0?`<button data-act="dbt-all" data-i="${i}">שילם הכל</button>`:''}
+    ${e.phone&&e.total>0?`<a class="l" href="https://wa.me/${tel(e.phone)}?text=${encodeURIComponent(debtText(e))}" target="_blank" rel="noopener">שלח פירוט</a>`:''}</div></details>`;
+  DBL=L;
+  return `<div class="row"><h2 style="margin:0">חובות <em>לקוחות</em></h2></div>
+  <p class="mute" style="margin:6px 0 12px">כמה כל לקוח חייב בסך הכל, מכל החודשים. לוחצים על לקוח כדי לראות על מה. לקוח קבוע והזמנות מזדמנות באותו שם מאוחדים. תשלום חלקי יורד קודם מההזמנות הישנות.</p>
+  <div class="kpis" style="margin-bottom:12px"><div class="kpi"><b class="red">${nis(tot)}</b><span>סה"כ חובות פתוחים</span></div><div class="kpi"><b>${open.length}</b><span>לקוחות חייבים</span></div></div>
+  ${open.length?open.map(e=>card(e,L.indexOf(e))).join(''):'<div class="empty">אין חובות פתוחים 🎉</div>'}
+  ${cr.length?`<div class="sub" style="margin-top:16px">יתרות זכות</div>${cr.map(e=>card(e,L.indexOf(e))).join('')}`:''}`;
+}
+let DBL=[];
+function debtPay(e,amt){let r=Math.round(amt*100)/100;const today=ymd(new Date());
+  for(const x of e.xs){if(r<=0)break;const o=S.wk.weeks[x.d].casual[x.id],t=Math.min(r,x.v);o.paidAmt=(+o.paidAmt||0)+t;r-=t;if(t>=x.v-0.001){o.paid=true;delete o.paidAmt}}
+  if(r>0.001){if(e.c){(e.c.pays??=[]).push({d:today,amt:Math.round(r*100)/100});if(!e.c.debtUntil){e.c.debtUntil=nextFri();e.c.debt=e.c.debt||0}r=0}}
+  return r}
 function debtNote(c){return c.debtUntil?`כל מה שלפני שישי ${fdS(c.debtUntil)}. משבוע זה והלאה החשבון מחושב מההזמנות.`:'הסכום מלפני השבוע הנוכחי'}
 const pastTxt=v=>v<0?`יתרת זכות ${nis(-v)}`:`חוב עבר ${nis(v)}`;
 function custBalance(c,wc){
@@ -1585,7 +1621,7 @@ function netCard(ym){
 
 let tab='dash';
 const PT=[['dash','סיכום'],['orders','הזמנות'],['prod','ייצור וחומרי גלם'],['kitchen',"צ'ק ליסט מטבח"],['delivery','משלוחים'],['setup','הגדרות']];
-const WT=[['w-dash','השבוע'],['w-prod','ייצור'],['w-orders','הזמנות'],['w-delivery','משלוחים'],['w-count','מלאי במקרר'],['w-fridge','עודף במקרר'],['w-buys','מלאי'],['w-billing','כספים'],['w-customers','לקוחות'],['w-leads','לידים'],['w-setup','הגדרות']];
+const WT=[['w-dash','השבוע'],['w-prod','ייצור'],['w-orders','הזמנות'],['w-delivery','משלוחים'],['w-count','מלאי במקרר'],['w-fridge','עודף במקרר'],['w-buys','מלאי'],['w-billing','כספים'],['w-debts','חובות'],['w-customers','לקוחות'],['w-leads','לידים'],['w-setup','הגדרות']];
 const isWk=()=>tab.startsWith('w-');
 function refreshKpis(){if(isWk())wkpis(wcalc(wkDate));else kpis(calc())}
 function render(){
@@ -1599,7 +1635,7 @@ function render(){
   document.querySelectorAll('#modes a').forEach(a=>a.classList.toggle('on',(a.dataset.mode==='w')===wk));
   $('#tabs').innerHTML=(wk?WT:PT).map(([k,l])=>`<a href="#${k}" class="${k===t?'on':''}">${l}</a>`).join('');
   const y=scrollY;
-  if(wk){const R=wcalc(wkDate);wkpis(R);$('#main').innerHTML=({'w-dash':vWDash,'w-orders':vWOrders,'w-prod':vWProd,'w-delivery':vWDelivery,'w-billing':vWBilling,'w-buys':vWBuys,'w-customers':vWCustomers,'w-setup':vWSetup,'w-fridge':vWFridge,'w-count':vWCount,'w-leads':vWLeads})[t](R)}
+  if(wk){const R=wcalc(wkDate);wkpis(R);$('#main').innerHTML=({'w-dash':vWDash,'w-orders':vWOrders,'w-prod':vWProd,'w-delivery':vWDelivery,'w-billing':vWBilling,'w-buys':vWBuys,'w-customers':vWCustomers,'w-setup':vWSetup,'w-fridge':vWFridge,'w-debts':vWDebts,'w-count':vWCount,'w-leads':vWLeads})[t](R)}
   else{const R=calc();kpis(R);$('#main').innerHTML=({dash:vDash,orders:vOrders,prod:vProd,kitchen:vKitchen,delivery:vDelivery,setup:vSetup})[t](R);if(t==='orders')listOrders()}
   scrollTo(0,y);
 }
@@ -1809,6 +1845,9 @@ document.addEventListener('click',async e=>{
   else if(a==='unuse-week'){useWeek(-1);render();mark(true)}
   else if(a==='wk-price'){openWeek(b.dataset.id);setTimeout(()=>{const e=$('#wprice');if(e){e.focus();e.select()}},50)}
   else if(a==='cust-pay'){const c=cust(b.dataset.id),e=$('#pay-'+b.dataset.id),v=+(e&&e.value)||0;if(!c||!(v>0)){toast('כתבו סכום');return}(c.pays??=[]).push({d:ymd(new Date()),amt:v});if(!c.debtUntil){c.debtUntil=nextFri();c.debt=c.debt||0}render();mark(true);toast(`נרשם תשלום ${nis(v)} מ${c.name}`)}
+  else if(a==='dbt-x'){const o=((S.wk.weeks[b.dataset.w]||{}).casual||{})[b.dataset.id];if(o){o.paid=true;delete o.paidAmt;mark(true);render();toast('סומן שולם')}}
+  else if(a==='dbt-pay'||a==='dbt-all'){const e=DBL[+b.dataset.i];if(!e)return;const v=a==='dbt-all'?e.total:+(($('#dbp-'+b.dataset.i)||{}).value)||0;if(!(v>0)){toast('כתבו סכום');return}
+    const left=debtPay(e,v);mark(true);render();toast(`נרשם תשלום ${nis(v)} מ${e.name}`+(left>0?` · ${nis(left)} מעבר לחוב לא נרשמו`:''))}
   else if(a==='made-new')openMade(b.dataset.id);
   else if(a==='made-add'){const q=Math.round(+MD.q||0),p=prod(MD.p);if(!p||!(q>0)){toast('בחרו מוצר וכמות');return}
     p.stock=Math.round(((+p.stock||0)+q)*1000)/1000;(S.wk.made??=[]).push({id:uid(),d:ymd(new Date()),p:p.id,q});mark(true);render();MD.q='';drawMade();toast(`נוספו ${q} ${p.name} למקרר`)}
