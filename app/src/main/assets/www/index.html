@@ -298,6 +298,16 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate54(){
+  if(S.v>=54)return;S.v=54;
+  const P=S.wk.products,ensure=(id,name,price,cat,ml)=>{let p=P.find(x=>x.id===id);if(!p){p={id,name,cat,price,min:0,extra:0,stock:0,hold:0,ml,mats:ml===1000?[{m:'m-box1000',q:1}]:[]};P.push(p)}return p};
+  for(const [id,n] of [['r-tahiniL','טחינה 1 ליטר'],['r4L','מטבל עגבניות 1 ליטר'],['r3L','מטבל זיתים 1 ליטר'],['r2L','חציל במיונז 1 ליטר'],['r-pepL','פלפלים חריפים 1 ליטר'],['r-colL','קולסלואו 1 ליטר'],['r9L','סלט ביצים 1 ליטר']])ensure(id,n,55,'סלטים רגילים',1000);
+  ensure('d-cholent6','טשולנט 6 ליטר',450,'מעדנייה',0);
+  const W=S.wk.weeks['2027-01-01']??={};W.casual??={};
+  W.casual['kopman0101']={id:'kopman0101',name:'חנוך קופמן',phone:'',address:'',note:'',disc:0,paid:false,
+    items:['r-tahiniL','r4L','r3L','r2L','r-pepL','r-colL','r9L','d-cholent6'].map(p=>({p,q:1})),
+    flex:[{label:'הרינג מגוון',q:5,allow:['f1','f2','f3','f4','f6','f7'],mix:'1',note:''}]};
+}
 function migrate53(){
   if(S.v>=53)return;S.v=53;
   const c=S.wk.customers.find(x=>x.name==='נובומינסק');if(c)for(const l of c.lines)if(l.t==='f'&&/הרינג/.test(l.label))l.mix='1';
@@ -643,7 +653,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();migrate54();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -940,7 +950,7 @@ function weekCalc(date,depth=1){
   const W=wkRec(date),skip=W.skip||{},picks=W.locked?{...(W.lockAlloc||{}),...(W.picks||{})}:(W.picks||{});
   const custs=S.wk.customers.filter(c=>c.active!==false&&!skip[c.id]&&!(c.since&&date<c.since));
   const tot={},per={},flex=[];
-  for(const x of Object.values(W.casual||{}))custs.push({id:'x-'+x.id,xid:x.id,casual:true,name:x.name||'מזדמן',phone:x.phone||'',address:x.address||'',note:x.note||'',disc:+x.disc||0,active:true,lines:[],prices:{},xitems:x.items||[]});
+  for(const x of Object.values(W.casual||{}))custs.push({id:'x-'+x.id,xid:x.id,casual:true,name:x.name||'מזדמן',phone:x.phone||'',address:x.address||'',note:x.note||'',disc:+x.disc||0,active:true,lines:(x.flex||[]).map(l=>({t:'f',...l})),prices:{},xitems:x.items||[]});
   for(const c of custs)per[c.id]={items:[],cnt:{}};
   const used={};const mark1=(c,p,li)=>{if(li==null)return;((used[c.id]??={})[p]??=new Set()).add(li)};
   const add=(c,p,q,lab,li)=>{if(!prod(p)||!q)return;tot[p]=(tot[p]||0)+q;const P=per[c.id];P.items.push({p,q,lab});P.cnt[p]=(P.cnt[p]||0)+q;mark1(c,p,li)};
@@ -1661,7 +1671,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();migrate54();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1902,7 +1912,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();migrate54();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
