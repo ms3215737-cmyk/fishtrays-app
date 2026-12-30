@@ -298,6 +298,12 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.datase
   const p=S.wk.products[+t.dataset.pb];if(!p)return;const old=+p.batch||0,nw=Math.max(0,Math.round(+t.value||0));
   if(old>0&&nw>0&&old!==nw)for(const mm of p.mats||[]){const m=find('materials',mm.m);if(!(m&&m.cat==='פלסטיק ואריזה'))mm.q=Math.round((+mm.q||0)*old/nw*1e6)/1e6}
   p.batch=nw;mark(true);render()});
+function migrate55(){
+  if(S.v>=55)return;S.v=55;
+  const P=S.wk.products;if(!P.find(x=>x.id==='r-cherryL'))P.push({id:'r-cherryL',name:'עגבניות שרי 1 ליטר',cat:'סלטים רגילים',price:60,min:0,extra:0,stock:0,hold:0,ml:1000,mats:[{m:'m-box1000',q:1}]});
+  const c=S.wk.customers.find(x=>x.name==='אלכסנדר');if(!c)return;const W=S.wk.weeks['2027-01-01']??={};
+  (W.rem??={})[c.id]=[{p:'r6',q:2},{p:'r9',q:2}];(W.adj??={})[c.id]=[{p:'r4',q:4},{p:'r-cherryL',q:2}];
+}
 function migrate54(){
   if(S.v>=54)return;S.v=54;
   const P=S.wk.products,ensure=(id,name,price,cat,ml)=>{let p=P.find(x=>x.id===id);if(!p){p={id,name,cat,price,min:0,extra:0,stock:0,hold:0,ml,mats:ml===1000?[{m:'m-box1000',q:1}]:[]};P.push(p)}return p};
@@ -653,7 +659,7 @@ function migrate4(){
   for(const t of S.trays)if(/הרינג/.test(t.name)&&!t.owner)t.owner=w.id;
   for(const p of S.procs){const m=S.materials.find(x=>x.id===p.m);if(m&&/הרינג/.test(m.name)&&!p.owner)p.owner=w.id}
 }
-migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();migrate54();
+migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();migrate54();migrate55();
 const PAY=['מזומן','ביט','פייבוקס','העברה בנקאית','אשראי','צ\'ק'];
 const PAID=['לא שולם','מקדמה','שולם'];
 const STAT=['חדשה','בהכנה','מוכנה','נמסרה','בוטלה'];
@@ -1671,7 +1677,7 @@ async function save(){
     bar()}
 }
 let base=0,pending=null,seeded=false,stopWatch=null;
-function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();migrate54();S.done=S.done||{}}
+function runMig(){migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();migrate54();migrate55();S.done=S.done||{}}
 function applyRemote(r,force){
   if(!r||!r.state)return;
   if(!force&&(dirty||saving||$('#ov').classList.contains('on')))return;
@@ -1912,7 +1918,7 @@ document.addEventListener('click',async e=>{
   else if(a==='add-role'){let n='תחנה חדשה',k=2;while(S.roles.includes(n))n='תחנה חדשה '+k++;S.roles.push(n);mark(false);render()}
   else if(a==='rm-role'){const r=S.roles[i];if(S.procs.some(p=>p.role===r)){toast('התחנה משויכת לפעולת עישון/כבישה');return}S.roles.splice(i,1);S.trays.forEach(t=>delete t.min[r]);S.workers.forEach(w=>w.roles=w.roles.filter(x=>x!==r));mark(false);render()}
   else if(a==='copy-json'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('הגיבוי הועתק')}catch(err){toast('ההעתקה נחסמה')}}
-  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();migrate54();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
+  else if(a==='import'){try{const n=JSON.parse($('#imp').value);if(!n.orders||!n.trays)throw 0;S=n;S.done=S.done||{};migrate();migrate3();migrate4();migrate5();migrate6();migrate7();migrate8();migrate10();migrate11();migrate12();migrate13();migrate14();migrate15();migrate16();migrate17();migrate18();migrate19();migrate20();migrate21();migrate22();migrate23();migrate24();migrate25();migrate26();migrate27();migrate28();migrate29();migrate30();migrate31();migrate32();migrate33();migrate34();migrate35();migrate36();migrate37();migrate38();migrate39();migrate40();migrate41();migrate42();migrate43();migrate44();migrate45();migrate46();migrate47();migrate48();migrate49();migrate50();migrate51();migrate52();migrate53();migrate54();migrate55();mark(false);render();toast('שוחזר, לחצו שמור')}catch(err){toast('הטקסט אינו גיבוי תקין')}}
   else if(a==='clear-samples'){S.orders=S.orders.filter(o=>!o.sample);mark(false);render();toast('הזמנות הדוגמה נמחקו')}
   else if(a==='reset-ticks'){S.done={};mark(false);render()}
 });
