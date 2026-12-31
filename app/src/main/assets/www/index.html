@@ -1232,6 +1232,9 @@ function casualBook(){const m={};for(const d of Object.keys(S.wk.weeks).sort())f
 let X=null;
 function openCasual(id){const W=wkRecW(wkDate),x=id&&W.casual[id];
   X=x?JSON.parse(JSON.stringify(x)):{id:uid(),name:'',phone:'',address:'',note:'',disc:0,paid:false,items:[],isNew:true};
+  // flexible lines show as normal quantities (what the allocation gave now); change them and they become fixed
+  if(x&&(x.flex||[]).length){const K=weekCalc(wkDate),P=K.per['x-'+x.id],fa={};if(P)for(const it of P.items)if(it.lab)fa[it.p]=(fa[it.p]||0)+it.q;
+    X._orig=JSON.parse(JSON.stringify(x.items||[]));X._fa=fa;for(const k in fa)X.items.push({p:k,q:fa[k]})}
   drawCasual();$('#ov').classList.add('on')}
 function drawCasual(){
   const K=weekCalc(wkDate),sp=surplus(K),q={};for(const it of X.items)q[it.p]=(q[it.p]||0)+(+it.q||0);
@@ -1895,7 +1898,10 @@ document.addEventListener('click',async e=>{
   else if(a==='lead-win'){LD.status='נסגר';const x=saveLead();if(x){mark(true);openCust();Object.assign(C,{name:x.name,phone:x.phone,contact:x.contact,cphone:x.phone,address:x.area,note:x.want||''});drawCust();toast('נפתח תיק לקוח חדש. מוסיפים הזמנה קבועה ושומרים')}}
   else if(a==='x-edit')openCasual(b.dataset.id);
   else if(a==='x-save'){if(!X.name.trim()){toast('כתבו שם');return}if(!X.items.length){toast('לא נבחרו מוצרים');return}
-    const W=wkRecW(wkDate),x={...X};delete x.isNew;W.casual[x.id]=x;$('#ov').classList.remove('on');X=null;render();mark(true);toast('ההזמנה המזדמנת נשמרה')}
+    const W=wkRecW(wkDate),x={...X};delete x.isNew;
+    if(X._fa){const sum=a=>{const m={};for(const it of a)m[it.p]=(m[it.p]||0)+(+it.q||0);return m},n=sum(X.items),o=sum(X._orig),al=new Set(x.flex.flatMap(l=>l.allow).concat(Object.keys(X._fa)));
+      const same=[...al].every(p=>(n[p]||0)-(o[p]||0)===(X._fa[p]||0));if(same)x.items=X._orig;else delete x.flex;delete x._fa;delete x._orig}
+    W.casual[x.id]=x;$('#ov').classList.remove('on');X=null;render();mark(true);toast('ההזמנה המזדמנת נשמרה')}
   else if(a==='x-del'){if(b.dataset.sure){delete wkRecW(wkDate).casual[X.id];$('#ov').classList.remove('on');X=null;render();mark(true);toast('ההזמנה נמחקה')}else{b.dataset.sure=1;b.textContent='בטוח? לחצו שוב'}}
   else if(a==='x-paid'){const x=wkRecW(wkDate).casual[b.dataset.id];if(x){x.paid=!x.paid;render();mark(true)}}
   else if(a==='wa-add'){WD.adj.push({p:S.wk.products[0]?.id||'',q:1});drawWeek()}
