@@ -1223,14 +1223,14 @@ function surplus(K){const o={};for(const p of S.wk.products){const v=stockW(K.W,
 let CNT={};
 function vWByProd(){
   const K=weekCalc(wkDate),M={};
-  for(const c of K.custs){const m=merged(K.per[c.id]);for(const k in m)(M[k]??=[]).push({c,q:m[k]})}
+  for(const c of K.custs){const m=merged(K.per[c.id]),fl={};for(const it of K.per[c.id].items)if(it.lab&&it.q>0)fl[it.p]=(fl[it.p]||0)+it.q;for(const k in m)(M[k]??=[]).push({c,q:m[k],fl:Math.min(m[k],fl[k]||0)})}
   const ps=S.wk.products.filter(p=>M[p.id]);
   return `<div class="row"><h2 style="margin:0">מי <em>הזמין</em> · ${esc(fdS(wkDate))}</h2></div>
-  <p class="mute" style="margin:6px 0 12px">לכל מוצר: כמה הוזמן השבוע ומי הזמין. לקוחות קבועים קודם, אחריהם הזמנות מזדמנות.</p>
+  <p class="mute" style="margin:6px 0 12px">לכל מוצר: כמה הוזמן השבוע ומי הזמין. לקוחות קבועים קודם, אחריהם הזמנות מזדמנות. <b class="ok">גמיש</b> = הגיע מכמות גמישה, אפשר להחליף לו בסוג אחר.</p>
   ${S.wk.cats.map(cat=>{const L=ps.filter(p=>p.cat===cat);if(!L.length)return '';
     return `<div class="sub" style="margin-top:14px">${esc(cat)}</div>${L.map(p=>{const r=M[p.id].sort((a,b)=>(!!a.c.casual-!!b.c.casual)||b.q-a.q),t=r.reduce((a,x)=>a+x.q,0),st=Math.max(0,+p.stock||0);
       return `<details class="card" style="padding:10px 14px"><summary class="row" style="cursor:pointer;list-style:none"><b>${esc(p.name)}</b><span class="sp"></span><b style="font-size:18px">${num(t)}</b><span class="mute" style="font-size:12px;margin-inline-start:6px">במקרר ${num(st)}${t>st?` · <span class="red">חסר ${num(t-st)}</span>`:''}</span></summary>
-      <div class="ilist" style="grid-template-columns:minmax(0,1fr) auto;margin-top:8px">${r.map(x=>`<span>${esc(x.c.name)}${x.c.casual?' <span class="mute" style="font-size:12px">מזדמן</span>':''}</span><b class="nw">${num(x.q)}</b>`).join('')}</div></details>`}).join('')}`}).join('')||'<div class="empty">אין הזמנות לשבוע הזה</div>'}`}
+      <div class="ilist" style="grid-template-columns:minmax(0,1fr) auto;margin-top:8px">${r.map(x=>`<span>${esc(x.c.name)}${x.c.casual?' <span class="mute" style="font-size:12px">מזדמן</span>':''}${x.fl?` <span class="ok" style="font-size:12px">${x.fl===x.q?'גמיש':x.fl+' גמיש'}</span>`:''}</span><b class="nw">${num(x.q)}</b>`).join('')}</div></details>`}).join('')}`}).join('')||'<div class="empty">אין הזמנות לשבוע הזה</div>'}`}
 function vWCount(){
   const since=S.wk.countAt||'',fr={};for(const m of S.wk.made||[]){const d=new Date(nextFri());d.setDate(d.getDate()-7);if(m.d>ymd(d)&&m.d>=since)fr[m.p]=(fr[m.p]||0)+(+m.q||0)}
   const nf=nextFri(),xp=p=>{const b=expOf(p);if(!b.length)return '';const bad=b.filter(x=>x.exp<nf).reduce((a,x)=>a+x.q,0),e=b[0].exp;
